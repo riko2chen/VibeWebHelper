@@ -35,7 +35,7 @@ const createTask = (
     taskId: `task_${Date.now()}`,
     mode,
     page: request.page,
-    projectMatch: matchProject(request.page.url, projectMappings, hints),
+    projectMatch: matchProject(request.page.url, { ...projectMappings, ...(request.projectMappings ?? {}) }, hints),
     items: "item" in request ? [request.item] : request.items
   };
 };
@@ -52,7 +52,7 @@ export const createRequestHandler =
       if (request.method === "POST" && request.url === "/capture-item") {
         const body = await readJsonBody<CaptureItemRequest>(request);
         const task = createTask("single", body, projectMappings);
-        const artifacts = writeTaskArtifacts(outputRoot, task);
+        const artifacts = writeTaskArtifacts(body.outputRoot || outputRoot, task);
         sendJson(response, 200, {
           taskId: task.taskId,
           mode: task.mode,
@@ -66,13 +66,27 @@ export const createRequestHandler =
       if (request.method === "POST" && request.url === "/capture-page-batch") {
         const body = await readJsonBody<CapturePageBatchRequest>(request);
         const task = createTask("page_batch", body, projectMappings);
-        const artifacts = writeTaskArtifacts(outputRoot, task);
+        const artifacts = writeTaskArtifacts(body.outputRoot || outputRoot, task);
         sendJson(response, 200, {
           taskId: task.taskId,
           mode: task.mode,
           projectMatch: task.projectMatch,
           promptPath: artifacts.promptPath,
           metaPath: artifacts.metaPath
+        });
+        return;
+      }
+
+      if (request.method === "GET" && request.url?.startsWith("/projects/match?")) {
+        const currentUrl = new URL(request.url, "http://127.0.0.1");
+        const target = currentUrl.searchParams.get("url");
+        if (!target) {
+          sendJson(response, 400, { error: "missing_url" });
+          return;
+        }
+
+        sendJson(response, 200, {
+          projectMatch: matchProject(target, projectMappings)
         });
         return;
       }

@@ -40,11 +40,15 @@ export type ProjectMatch = {
 export type CaptureItemRequest = {
   page: PageContext;
   item: EditItem;
+  projectMappings?: Record<string, string>;
+  outputRoot?: string;
 };
 
 export type CapturePageBatchRequest = {
   page: PageContext;
   items: EditItem[];
+  projectMappings?: Record<string, string>;
+  outputRoot?: string;
 };
 
 export type TaskPacket = {
