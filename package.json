@@ -1,0 +1,20 @@
+{
+  "name": "vibe-web-helper",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:extension": "node scripts/build-extension.mjs",
+    "build:bridge": "node scripts/build-bridge.mjs",
+    "dev:bridge": "node --enable-source-maps dist/bridge/index.js",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.0.322",
+    "@types/node": "^24.6.0",
+    "esbuild": "^0.25.3",
+    "jsdom": "^25.0.1",
+    "typescript": "^5.9.3",
+    "vitest": "^2.1.3"
+  }
+}
