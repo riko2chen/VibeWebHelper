@@ -1,7 +1,7 @@
 import { createDialog } from "./dialog";
 import { createInspector } from "./inspector";
 import { createOverlay } from "./overlay";
-import { SETTINGS_STORAGE_KEY, DEFAULT_SETTINGS, type ExtensionSettings } from "../runtime/messages";
+import { SETTINGS_STORAGE_KEY, DEFAULT_SETTINGS, mergeSettings, type ExtensionSettings } from "../runtime/messages";
 import { buildBrowserEditPrompt } from "../../shared/browserPrompt";
 import type { BrowserCaptureMessage, BrowserEditDraft } from "../../shared/browserTypes";
 import { getPageDraftKey } from "../../shared/pageKey";
@@ -44,10 +44,7 @@ const loadSettings = async (): Promise<ExtensionSettings> => {
   }
 
   const result = await storage.get(SETTINGS_STORAGE_KEY);
-  return {
-    ...DEFAULT_SETTINGS,
-    ...(result[SETTINGS_STORAGE_KEY] as Partial<ExtensionSettings> | undefined)
-  };
+  return mergeSettings(result[SETTINGS_STORAGE_KEY] as Partial<ExtensionSettings> | undefined);
 };
 
 const getPageContext = (): PageContext => ({
@@ -132,7 +129,7 @@ const initialize = async () => {
   }
   window.__vibeWebHelperInitialized__ = true;
 
-  const settings = await loadSettings();
+  let settings = await loadSettings();
   const root = createHostRoot();
   const overlay = createOverlay();
   let selectedElement: Element | null = null;
@@ -186,9 +183,25 @@ const initialize = async () => {
 
   root.append(dialog.element);
 
+  chrome.storage?.onChanged.addListener((changes, areaName) => {
+    if (areaName !== "local" || !changes[SETTINGS_STORAGE_KEY]) {
+      return;
+    }
+    settings = mergeSettings(changes[SETTINGS_STORAGE_KEY].newValue as Partial<ExtensionSettings>);
+    if (!settings.enabled) {
+      selectedElement = null;
+      dialog.close();
+      overlay.clear();
+    }
+  });
+
   createInspector({
     ignoreRoot: root,
     onHover: (element) => {
+      if (!settings.enabled) {
+        overlay.clear();
+        return;
+      }
       if (!element) {
         overlay.clear();
         return;
@@ -196,6 +209,10 @@ const initialize = async () => {
       overlay.highlight(element);
     },
     onCapture: (element) => {
+      if (!settings.enabled) {
+        overlay.clear();
+        return;
+      }
       selectedElement = element;
       overlay.highlight(element);
       dialog.open({

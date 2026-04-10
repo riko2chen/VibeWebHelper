@@ -14,6 +14,13 @@ body {
   padding-bottom: 14px;
 }
 
+.panel__switch-row {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+}
+
 .eyebrow {
   color: #6f5f4c;
   font-size: 12px;
@@ -43,11 +50,25 @@ h1 {
 
 .button,
 .link-button,
-.danger {
+.danger,
+.switch {
   border: 0;
   border-radius: 999px;
   cursor: pointer;
   font: inherit;
+}
+
+.switch {
+  background: #9a3412;
+  color: #fff7ed;
+  font-weight: 800;
+  min-width: 58px;
+  padding: 8px 12px;
+}
+
+.switch--on {
+  background: #1d6b5f;
+  color: #f8f4ec;
 }
 
 .button {

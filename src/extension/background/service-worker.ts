@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, SETTINGS_STORAGE_KEY } from "../runtime/messages";
+import { DEFAULT_SETTINGS, SETTINGS_STORAGE_KEY, mergeSettings } from "../runtime/messages";
 import {
   addBrowserDraftItem,
   BROWSER_DRAFTS_STORAGE_KEY,
@@ -20,10 +20,7 @@ chrome.runtime.onInstalled.addListener(() => {
 const getSettings = async () =>
   new Promise<typeof DEFAULT_SETTINGS>((resolve) => {
     chrome.storage.local.get(SETTINGS_STORAGE_KEY, (result) => {
-      resolve({
-        ...DEFAULT_SETTINGS,
-        ...(result[SETTINGS_STORAGE_KEY] as Partial<typeof DEFAULT_SETTINGS> | undefined)
-      });
+      resolve(mergeSettings(result[SETTINGS_STORAGE_KEY] as Partial<typeof DEFAULT_SETTINGS> | undefined));
     });
   });
 
