@@ -5,8 +5,14 @@ import {
   updateBrowserDraftItem
 } from "../runtime/browserDraftStore";
 import { buildBrowserEditPrompt } from "../../shared/browserPrompt";
-import type { BrowserEditDraft, BrowserEditDraftState, BrowserRuntimeMessage } from "../../shared/browserTypes";
+import type {
+  BrowserEditDraft,
+  BrowserEditDraftState,
+  BrowserRuntimeMessage,
+  BrowserSiteAccessResult
+} from "../../shared/browserTypes";
 import { getPageDraftKey } from "../../shared/pageKey";
+import { getOptionalHostPattern, isDefaultAllowedPage } from "../../shared/siteAccess";
 
 const app = document.getElementById("app");
 if (!app) {
@@ -59,6 +65,59 @@ const renderEmpty = (message: string) => {
       </section>
     </main>
   `;
+};
+
+const getSiteAccess = async (url: string) =>
+  chrome.runtime.sendMessage({
+    type: "vibe-web-helper:get-site-access",
+    url
+  } satisfies BrowserRuntimeMessage) as Promise<BrowserSiteAccessResult>;
+
+const renderAccessRequest = (tab: chrome.tabs.Tab) => {
+  app.innerHTML = `
+    <main class="panel">
+      <header class="panel__header">
+        <p class="eyebrow">Vibe Web Helper</p>
+        <h1>Enable this site</h1>
+        <p class="url">${escapeText(tab.url ?? "")}</p>
+      </header>
+      <section class="empty">
+        <p>This extension runs automatically on localhost and 127.0.0.1 only.</p>
+        <p class="hint">Grant access to this site if you want to capture UI edit requests here.</p>
+        <button class="button button--primary" id="enableSite" type="button">Enable on this site</button>
+        <p id="status" class="status"></p>
+      </section>
+    </main>
+  `;
+
+  const status = app.querySelector<HTMLParagraphElement>("#status");
+  app.querySelector("#enableSite")?.addEventListener("click", async () => {
+    if (!tab.id || !tab.url) {
+      return;
+    }
+
+    const granted = await chrome.permissions.request({
+      origins: [getOptionalHostPattern(tab.url)]
+    });
+    if (!granted) {
+      if (status) {
+        status.textContent = "Site access was not granted.";
+      }
+      return;
+    }
+
+    const result = (await chrome.runtime.sendMessage({
+      type: "vibe-web-helper:inject-current-tab",
+      tabId: tab.id,
+      url: tab.url
+    } satisfies BrowserRuntimeMessage)) as BrowserSiteAccessResult;
+
+    if (status) {
+      status.textContent = result.ok
+        ? "Site enabled. Hold Shift and click an element on the page."
+        : result.error ?? "Site access was not granted.";
+    }
+  });
 };
 
 const renderDraft = async (draft: BrowserEditDraft, drafts: BrowserEditDraftState) => {
@@ -153,6 +212,14 @@ const render = async () => {
   if (!tab.url) {
     renderEmpty("No active page.");
     return;
+  }
+
+  if (!isDefaultAllowedPage(tab.url)) {
+    const access = await getSiteAccess(tab.url);
+    if (!access.hasOptionalAccess) {
+      renderAccessRequest(tab);
+      return;
+    }
   }
 
   const pageKey = getPageDraftKey(tab.url);

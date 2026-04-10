@@ -21,4 +21,26 @@ export type BrowserDraftsChangedMessage = {
   pageKey: string;
 };
 
-export type BrowserRuntimeMessage = BrowserCaptureMessage | BrowserDraftsChangedMessage;
+export type BrowserRequestSiteAccessMessage = {
+  type: "vibe-web-helper:inject-current-tab";
+  tabId: number;
+  url: string;
+};
+
+export type BrowserGetSiteAccessMessage = {
+  type: "vibe-web-helper:get-site-access";
+  url: string;
+};
+
+export type BrowserSiteAccessResult = {
+  ok: boolean;
+  defaultAllowed: boolean;
+  hasOptionalAccess: boolean;
+  error?: string;
+};
+
+export type BrowserRuntimeMessage =
+  | BrowserCaptureMessage
+  | BrowserDraftsChangedMessage
+  | BrowserRequestSiteAccessMessage
+  | BrowserGetSiteAccessMessage;

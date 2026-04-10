@@ -70,8 +70,14 @@ writeFileSync(
       name: "Vibe Web Helper",
       version: "0.1.0",
       description: "Shift-click page elements, collect edit requests, and generate local AI prompts.",
-      permissions: ["storage", "sidePanel", "tabs", "clipboardWrite"],
-      host_permissions: ["http://127.0.0.1/*", "http://localhost/*", "http://*/*", "https://*/*"],
+      permissions: ["storage", "sidePanel", "tabs", "clipboardWrite", "scripting"],
+      host_permissions: [
+        "http://127.0.0.1/*",
+        "https://127.0.0.1/*",
+        "http://localhost/*",
+        "https://localhost/*"
+      ],
+      optional_host_permissions: ["http://*/*", "https://*/*"],
       action: {
         default_title: "Vibe Web Helper"
       },
@@ -83,7 +89,12 @@ writeFileSync(
       },
       content_scripts: [
         {
-          matches: ["http://*/*", "https://*/*"],
+          matches: [
+            "http://127.0.0.1/*",
+            "https://127.0.0.1/*",
+            "http://localhost/*",
+            "https://localhost/*"
+          ],
           js: ["content.js"],
           run_at: "document_idle"
         }
