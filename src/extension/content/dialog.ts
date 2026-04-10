@@ -134,8 +134,14 @@ export const createDialog = ({ onSubmit, onCancel }: DialogOptions): DialogContr
       status.textContent = "Enter a change request first.";
       return;
     }
-    await onSubmit({ instruction });
     textarea.value = "";
+    status.textContent = "";
+    root.style.display = "none";
+    try {
+      await onSubmit({ instruction });
+    } catch (error) {
+      console.error("Vibe Web Helper submit failed", error);
+    }
   });
 
   return {
