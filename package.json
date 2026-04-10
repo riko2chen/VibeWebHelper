@@ -5,8 +5,6 @@
   "type": "module",
   "scripts": {
     "build:extension": "node scripts/build-extension.mjs",
-    "build:bridge": "node scripts/build-bridge.mjs",
-    "dev:bridge": "node --enable-source-maps dist/bridge/index.js",
     "test": "vitest run"
   },
   "devDependencies": {

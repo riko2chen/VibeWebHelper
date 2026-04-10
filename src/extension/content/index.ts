@@ -1,11 +1,12 @@
-import { addDraftItem, createEmptyDraftState, removeDraftItem, updateDraftItemInstruction, type DraftState } from "./draftStore";
 import { createDialog } from "./dialog";
 import { createInspector } from "./inspector";
 import { createOverlay } from "./overlay";
 import { SETTINGS_STORAGE_KEY, DEFAULT_SETTINGS, type ExtensionSettings } from "../runtime/messages";
+import { buildBrowserEditPrompt } from "../../shared/browserPrompt";
+import type { BrowserCaptureMessage, BrowserEditDraft } from "../../shared/browserTypes";
 import { getPageDraftKey } from "../../shared/pageKey";
 import { getSelectorCandidates } from "../../shared/selectors";
-import type { CaptureItemRequest, CapturePageBatchRequest, EditItem, PageContext } from "../../shared/types";
+import type { EditItem, PageContext } from "../../shared/types";
 
 type BrowserStorage = {
   get: (key: string) => Promise<Record<string, unknown>>;
@@ -88,131 +89,18 @@ const createEditItem = (element: Element, instruction: string): EditItem => {
   };
 };
 
-const postJson = async (url: string, body: CaptureItemRequest | CapturePageBatchRequest) => {
-  const response = await fetch(url, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json"
-    },
-    body: JSON.stringify(body)
-  });
-
-  if (!response.ok) {
-    throw new Error(`bridge request failed with ${response.status}`);
-  }
-
-  return (await response.json()) as {
-    taskId: string;
-    promptPath: string;
-    metaPath: string;
-    projectMatch: {
-      projectRoot: string | null;
-      status: string;
-    };
-  };
+const copyText = async (value: string) => {
+  await navigator.clipboard.writeText(value);
 };
 
-const createDraftPanel = (
-  root: HTMLElement,
-  onSendAll: () => Promise<void>,
-  onRemove: (itemId: string) => void,
-  onUpdate: (itemId: string, instruction: string) => void
-) => {
-  const shell = document.createElement("aside");
-  shell.style.position = "fixed";
-  shell.style.bottom = "24px";
-  shell.style.right = "24px";
-  shell.style.width = "340px";
-  shell.style.maxHeight = "50vh";
-  shell.style.overflow = "auto";
-  shell.style.background = "#111827";
-  shell.style.color = "#f9fafb";
-  shell.style.padding = "14px";
-  shell.style.borderRadius = "14px";
-  shell.style.boxShadow = "0 16px 36px rgba(15, 23, 42, 0.35)";
-  shell.style.fontFamily = "ui-sans-serif, system-ui, sans-serif";
-  shell.style.zIndex = "2147483647";
-  shell.style.display = "none";
-
-  const heading = document.createElement("div");
-  heading.style.display = "flex";
-  heading.style.justifyContent = "space-between";
-  heading.style.alignItems = "center";
-  heading.style.marginBottom = "12px";
-
-  const title = document.createElement("strong");
-  title.textContent = "This page draft";
-
-  const send = document.createElement("button");
-  send.textContent = "Send page edits";
-  send.type = "button";
-  send.style.border = "none";
-  send.style.borderRadius = "999px";
-  send.style.padding = "8px 10px";
-  send.style.cursor = "pointer";
-  send.style.background = "#22c55e";
-  send.style.color = "#052e16";
-  send.addEventListener("click", () => {
-    void onSendAll();
-  });
-
-  const list = document.createElement("div");
-  list.style.display = "grid";
-  list.style.gap = "10px";
-
-  heading.append(title, send);
-  shell.append(heading, list);
-  root.append(shell);
-
-  return {
-    setVisible: (visible: boolean) => {
-      shell.style.display = visible ? "block" : "none";
-    },
-    render: (items: EditItem[]) => {
-      list.innerHTML = "";
-      if (items.length === 0) {
-        shell.style.display = "none";
-        return;
-      }
-
-      shell.style.display = "block";
-      for (const item of items) {
-        const card = document.createElement("article");
-        card.style.background = "#1f2937";
-        card.style.padding = "10px";
-        card.style.borderRadius = "12px";
-
-        const label = document.createElement("p");
-        label.textContent = item.elementText || item.selectors.css[0] || item.itemId;
-        label.style.margin = "0 0 6px";
-        label.style.fontWeight = "600";
-
-        const textarea = document.createElement("textarea");
-        textarea.value = item.instruction;
-        textarea.rows = 3;
-        textarea.style.width = "100%";
-        textarea.style.boxSizing = "border-box";
-        textarea.style.marginBottom = "8px";
-        textarea.addEventListener("change", () => {
-          onUpdate(item.itemId, textarea.value);
-        });
-
-        const remove = document.createElement("button");
-        remove.textContent = "Remove";
-        remove.type = "button";
-        remove.style.border = "none";
-        remove.style.borderRadius = "999px";
-        remove.style.padding = "6px 10px";
-        remove.style.cursor = "pointer";
-        remove.addEventListener("click", () => {
-          onRemove(item.itemId);
-        });
-
-        card.append(label, textarea, remove);
-        list.append(card);
-      }
-    }
+const notifyCapture = async (page: PageContext, item: EditItem, copiedPrompt: string) => {
+  const message: BrowserCaptureMessage = {
+    type: "vibe-web-helper:capture-item",
+    page,
+    item,
+    copiedPrompt
   };
+  await chrome.runtime.sendMessage(message);
 };
 
 const createHostRoot = () => {
@@ -247,7 +135,6 @@ const initialize = async () => {
   const settings = await loadSettings();
   const root = createHostRoot();
   const overlay = createOverlay();
-  let drafts: DraftState = createEmptyDraftState();
   let selectedElement: Element | null = null;
 
   const dialog = createDialog({
@@ -260,24 +147,32 @@ const initialize = async () => {
       const page = getPageContext();
       const pageKey = getPageDraftKey(page.url);
       const item = createEditItem(selectedElement, instruction);
+      const singleDraft: BrowserEditDraft = {
+        pageKey,
+        page,
+        items: [item],
+        updatedAt: item.capturedAt
+      };
+      const copiedPrompt = buildBrowserEditPrompt(singleDraft);
+      let copied = false;
 
-      if (settings.sendMode === "single") {
-        dialog.setStatus("Sending to local bridge...");
-        const result = await postJson(`${settings.bridgeUrl}/capture-item`, {
-          page,
-          item,
-          projectMappings: settings.projectMappings,
-          outputRoot: settings.outputRoot
-        });
-        renderToast(
-          root,
-          `Task ${result.taskId} ready. Prompt: ${result.promptPath} Project: ${result.projectMatch.projectRoot ?? result.projectMatch.status}`
-        );
-      } else {
-        drafts = addDraftItem(drafts, pageKey, item);
-        draftPanel.render(drafts[pageKey] ?? []);
-        renderToast(root, `Added item to page draft (${drafts[pageKey]?.length ?? 0} total).`);
+      dialog.setStatus("Saving to side panel...");
+      if (settings.autoCopyOnCapture) {
+        dialog.setStatus("Copying prompt and saving to side panel...");
+        try {
+          await copyText(copiedPrompt);
+          copied = true;
+        } catch {
+          copied = false;
+        }
       }
+      await notifyCapture(page, item, copiedPrompt);
+      renderToast(
+        root,
+        copied
+          ? "Prompt copied. Open the side panel to review all captured edits."
+          : "Captured. Open the side panel to copy the prompt."
+      );
 
       dialog.close();
       selectedElement = null;
@@ -290,40 +185,6 @@ const initialize = async () => {
   });
 
   root.append(dialog.element);
-
-  const draftPanel = createDraftPanel(
-    root,
-    async () => {
-      const page = getPageContext();
-      const pageKey = getPageDraftKey(page.url);
-      const items = drafts[pageKey] ?? [];
-      if (items.length === 0) {
-        renderToast(root, "No draft items for this page.");
-        return;
-      }
-      const result = await postJson(`${settings.bridgeUrl}/capture-page-batch`, {
-        page,
-        items,
-        projectMappings: settings.projectMappings,
-        outputRoot: settings.outputRoot
-      });
-      drafts = {
-        ...drafts,
-        [pageKey]: []
-      };
-      draftPanel.render([]);
-      renderToast(root, `Page task ${result.taskId} ready at ${result.promptPath}.`);
-    },
-    (itemId) => {
-      const pageKey = getPageDraftKey(getPageContext().url);
-      drafts = removeDraftItem(drafts, pageKey, itemId);
-      draftPanel.render(drafts[pageKey] ?? []);
-    },
-    (itemId, instruction) => {
-      const pageKey = getPageDraftKey(getPageContext().url);
-      drafts = updateDraftItemInstruction(drafts, pageKey, itemId, instruction);
-    }
-  );
 
   createInspector({
     ignoreRoot: root,
@@ -338,13 +199,11 @@ const initialize = async () => {
       selectedElement = element;
       overlay.highlight(element);
       dialog.open({
-        title: settings.sendMode === "single" ? "Send edit request" : "Add page edit request",
+        title: "Capture edit request",
         summary: `${element.tagName.toLowerCase()} • ${(trimText(element.textContent ?? "") || "empty element").slice(0, 80)}`
       });
     }
   });
-
-  draftPanel.setVisible(settings.sendMode === "page_batch");
 };
 
 void initialize();

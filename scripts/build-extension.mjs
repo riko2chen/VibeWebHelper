@@ -13,7 +13,8 @@ await esbuild.build({
   entryPoints: {
     content: "src/extension/content/index.ts",
     background: "src/extension/background/service-worker.ts",
-    options: "src/extension/options/main.ts"
+    options: "src/extension/options/main.ts",
+    sidepanel: "src/extension/sidepanel/main.ts"
   },
   outdir,
   bundle: true,
@@ -25,6 +26,7 @@ await esbuild.build({
 });
 
 copyFileSync("src/extension/options/options.css", join(outdir, "options.css"));
+copyFileSync("src/extension/sidepanel/panel.css", join(outdir, "panel.css"));
 
 writeFileSync(
   join(outdir, "options.html"),
@@ -44,6 +46,23 @@ writeFileSync(
 );
 
 writeFileSync(
+  join(outdir, "sidepanel.html"),
+  `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Vibe Web Helper</title>
+    <link rel="stylesheet" href="./panel.css" />
+  </head>
+  <body>
+    <div id="app"></div>
+    <script src="./sidepanel.js"></script>
+  </body>
+</html>`
+);
+
+writeFileSync(
   join(outdir, "manifest.json"),
   JSON.stringify(
     {
@@ -51,8 +70,14 @@ writeFileSync(
       name: "Vibe Web Helper",
       version: "0.1.0",
       description: "Shift-click page elements, collect edit requests, and generate local AI prompts.",
-      permissions: ["storage"],
+      permissions: ["storage", "sidePanel", "tabs", "clipboardWrite"],
       host_permissions: ["http://127.0.0.1/*", "http://localhost/*", "http://*/*", "https://*/*"],
+      action: {
+        default_title: "Vibe Web Helper"
+      },
+      side_panel: {
+        default_path: "sidepanel.html"
+      },
       background: {
         service_worker: "background.js"
       },

@@ -25,68 +25,40 @@ const saveSettings = async (settings: ExtensionSettings) =>
     );
   });
 
-const parseMappings = (raw: string) => {
-  if (!raw.trim()) {
-    return {};
-  }
-  return JSON.parse(raw) as Record<string, string>;
-};
-
 const render = async () => {
   const settings = await loadSettings();
 
   root.innerHTML = `
     <main class="options-shell">
       <h1>Vibe Web Helper</h1>
-      <p>Configure the browser extension and local bridge connection.</p>
-      <label>
-        <span>Bridge URL</span>
-        <input id="bridgeUrl" value="${settings.bridgeUrl}" />
-      </label>
-      <label>
-        <span>Send mode</span>
-        <select id="sendMode">
-          <option value="single"${settings.sendMode === "single" ? " selected" : ""}>Single send</option>
-          <option value="page_batch"${settings.sendMode === "page_batch" ? " selected" : ""}>Page batch send</option>
-        </select>
-      </label>
-      <label>
-        <span>Prompt output root</span>
-        <input id="outputRoot" value="${settings.outputRoot}" />
+      <p>Configure the browser-only capture workflow.</p>
+      <label class="checkbox">
+        <input id="autoCopyOnCapture" type="checkbox"${settings.autoCopyOnCapture ? " checked" : ""} />
+        <span>Copy the single-item prompt after each capture</span>
       </label>
       <label class="checkbox">
-        <input id="rememberMappings" type="checkbox"${settings.rememberMappings ? " checked" : ""} />
-        <span>Remember manual project matches</span>
-      </label>
-      <label>
-        <span>Project mappings (JSON)</span>
-        <textarea id="projectMappings" rows="10">${JSON.stringify(settings.projectMappings, null, 2)}</textarea>
+        <input id="autoOpenSidePanel" type="checkbox"${settings.autoOpenSidePanel ? " checked" : ""} />
+        <span>Open the side panel after capturing an edit</span>
       </label>
       <button id="saveButton" type="button">Save settings</button>
       <p id="status"></p>
     </main>
   `;
 
-  const bridgeUrl = root.querySelector<HTMLInputElement>("#bridgeUrl");
-  const sendMode = root.querySelector<HTMLSelectElement>("#sendMode");
-  const outputRoot = root.querySelector<HTMLInputElement>("#outputRoot");
-  const rememberMappings = root.querySelector<HTMLInputElement>("#rememberMappings");
-  const projectMappings = root.querySelector<HTMLTextAreaElement>("#projectMappings");
+  const autoCopyOnCapture = root.querySelector<HTMLInputElement>("#autoCopyOnCapture");
+  const autoOpenSidePanel = root.querySelector<HTMLInputElement>("#autoOpenSidePanel");
   const saveButton = root.querySelector<HTMLButtonElement>("#saveButton");
   const status = root.querySelector<HTMLParagraphElement>("#status");
 
-  if (!bridgeUrl || !sendMode || !outputRoot || !rememberMappings || !projectMappings || !saveButton || !status) {
+  if (!autoCopyOnCapture || !autoOpenSidePanel || !saveButton || !status) {
     throw new Error("missing options controls");
   }
 
   saveButton.addEventListener("click", async () => {
     try {
       await saveSettings({
-        bridgeUrl: bridgeUrl.value.trim(),
-        sendMode: sendMode.value as ExtensionSettings["sendMode"],
-        outputRoot: outputRoot.value.trim(),
-        rememberMappings: rememberMappings.checked,
-        projectMappings: parseMappings(projectMappings.value)
+        autoCopyOnCapture: autoCopyOnCapture.checked,
+        autoOpenSidePanel: autoOpenSidePanel.checked
       });
       status.textContent = "Settings saved.";
     } catch (error) {
