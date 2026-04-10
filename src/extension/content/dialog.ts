@@ -1,6 +1,7 @@
 type DialogState = {
   title: string;
   summary: string;
+  anchorRect: DOMRect | { x: number; y: number; width: number; height: number };
 };
 
 type DialogSubmit = {
@@ -19,12 +20,42 @@ type DialogOptions = {
   onCancel: () => void;
 };
 
+type ViewportSize = {
+  width: number;
+  height: number;
+};
+
+type DialogSize = {
+  width: number;
+  height: number;
+};
+
+const GAP = 12;
+const EDGE_PADDING = 16;
+
+export const getDialogPosition = (
+  anchorRect: { x: number; y: number; width: number; height: number },
+  viewport: ViewportSize,
+  dialog: DialogSize
+) => {
+  const maxLeft = viewport.width - dialog.width - EDGE_PADDING;
+  const maxTop = viewport.height - dialog.height - EDGE_PADDING;
+  const preferredTop = anchorRect.y + anchorRect.height + GAP;
+  const fallbackTop = anchorRect.y - dialog.height - GAP;
+  const top = preferredTop <= maxTop ? preferredTop : Math.max(EDGE_PADDING, fallbackTop);
+
+  return {
+    left: Math.max(EDGE_PADDING, Math.min(anchorRect.x, maxLeft)),
+    top: Math.max(EDGE_PADDING, Math.min(top, maxTop))
+  };
+};
+
 export const createDialog = ({ onSubmit, onCancel }: DialogOptions): DialogController => {
   const root = document.createElement("section");
   root.setAttribute("data-vibe-web-helper", "dialog");
   root.style.position = "fixed";
   root.style.top = "24px";
-  root.style.right = "24px";
+  root.style.left = "24px";
   root.style.width = "320px";
   root.style.zIndex = "2147483647";
   root.style.background = "#0f172a";
@@ -114,6 +145,13 @@ export const createDialog = ({ onSubmit, onCancel }: DialogOptions): DialogContr
       summary.textContent = state.summary;
       status.textContent = "";
       root.style.display = "block";
+      const position = getDialogPosition(
+        state.anchorRect,
+        { width: window.innerWidth, height: window.innerHeight },
+        { width: root.offsetWidth || 320, height: root.offsetHeight || 220 }
+      );
+      root.style.left = `${position.left}px`;
+      root.style.top = `${position.top}px`;
       textarea.focus();
     },
     close: () => {

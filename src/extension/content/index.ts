@@ -200,7 +200,8 @@ const initialize = async () => {
       overlay.highlight(element);
       dialog.open({
         title: "Capture edit request",
-        summary: `${element.tagName.toLowerCase()} • ${(trimText(element.textContent ?? "") || "empty element").slice(0, 80)}`
+        summary: `${element.tagName.toLowerCase()} • ${(trimText(element.textContent ?? "") || "empty element").slice(0, 80)}`,
+        anchorRect: element.getBoundingClientRect()
       });
     }
   });
