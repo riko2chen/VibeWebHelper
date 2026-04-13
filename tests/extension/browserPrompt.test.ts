@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { buildBrowserEditPrompt } from "../../src/shared/browserPrompt";
-import type { BrowserEditDraft } from "../../src/shared/browserTypes";
+import { buildBrowserEditPrompt } from "../../src/extension/export/formatters";
+import type { BrowserEditDraft } from "../../src/extension/runtime/types";
 
 const draft: BrowserEditDraft = {
   pageKey: "http://localhost:5173/settings",
@@ -32,10 +32,10 @@ describe("buildBrowserEditPrompt", () => {
   it("renders a browser-only prompt for all page edits", () => {
     const prompt = buildBrowserEditPrompt(draft);
 
-    expect(prompt).toContain("# Browser UI Edit Request");
+    expect(prompt).toContain("# Changes to make on this page");
     expect(prompt).toContain("http://localhost:5173/settings");
     expect(prompt).toContain("Make this button feel like the primary action.");
-    expect(prompt).toContain("Prefer shared component changes");
+    expect(prompt).toContain("update that shared part when it makes sense");
   });
 
   it("can render a prompt for only one captured item", () => {

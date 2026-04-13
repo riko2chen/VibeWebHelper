@@ -1,5 +1,5 @@
-import { getPageDraftKey } from "../../shared/pageKey";
-import type { BrowserEditDraftState } from "../../shared/browserTypes";
+import { getPageDraftKey } from "./pageKey";
+import type { BrowserEditDraftState } from "./types";
 import type { EditItem, PageContext } from "../../shared/types";
 
 export const BROWSER_DRAFTS_STORAGE_KEY = "vibe-web-helper:browser-drafts";

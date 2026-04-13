@@ -1,11 +1,12 @@
-import { DEFAULT_SETTINGS, SETTINGS_STORAGE_KEY, mergeSettings } from "../runtime/messages";
+import { DEFAULT_SETTINGS, SETTINGS_STORAGE_KEY, ACTIVE_PAGES_STORAGE_KEY, type ActivePagesState } from "../runtime/messages";
 import {
   addBrowserDraftItem,
   BROWSER_DRAFTS_STORAGE_KEY,
   createBrowserDraftState
 } from "../runtime/browserDraftStore";
-import type { BrowserEditDraftState, BrowserRuntimeMessage, BrowserSiteAccessResult } from "../../shared/browserTypes";
-import { getOptionalHostPattern, isDefaultAllowedPage } from "../../shared/siteAccess";
+import type { BrowserEditDraftState, BrowserRuntimeMessage, BrowserSiteAccessResult } from "../runtime/types";
+import { getOptionalHostPattern, isDefaultAllowedPage } from "../runtime/siteAccess";
+import { getPageDraftKey } from "../runtime/pageKey";
 
 chrome.runtime.onInstalled.addListener(() => {
   chrome.storage.local.get(SETTINGS_STORAGE_KEY, (result) => {
@@ -16,13 +17,6 @@ chrome.runtime.onInstalled.addListener(() => {
     }
   });
 });
-
-const getSettings = async () =>
-  new Promise<typeof DEFAULT_SETTINGS>((resolve) => {
-    chrome.storage.local.get(SETTINGS_STORAGE_KEY, (result) => {
-      resolve(mergeSettings(result[SETTINGS_STORAGE_KEY] as Partial<typeof DEFAULT_SETTINGS> | undefined));
-    });
-  });
 
 const getDrafts = async () =>
   new Promise<BrowserEditDraftState>((resolve) => {
@@ -40,6 +34,21 @@ const setDrafts = async (drafts: BrowserEditDraftState) =>
       {
         [BROWSER_DRAFTS_STORAGE_KEY]: drafts
       },
+      () => resolve()
+    );
+  });
+
+const getActivePages = async () =>
+  new Promise<ActivePagesState>((resolve) => {
+    chrome.storage.local.get(ACTIVE_PAGES_STORAGE_KEY, (result) => {
+      resolve((result[ACTIVE_PAGES_STORAGE_KEY] as ActivePagesState | undefined) ?? {});
+    });
+  });
+
+const setActivePages = async (pages: ActivePagesState) =>
+  new Promise<void>((resolve) => {
+    chrome.storage.local.set(
+      { [ACTIVE_PAGES_STORAGE_KEY]: pages },
       () => resolve()
     );
   });
@@ -69,7 +78,7 @@ const injectTab = async (tabId: number) => {
   });
 };
 
-const injectTabIfAllowed = async (tab: chrome.tabs.Tab) => {
+const injectTabIfActivePage = async (tab: chrome.tabs.Tab) => {
   if (typeof tab.id !== "number" || !tab.url) {
     return;
   }
@@ -79,10 +88,16 @@ const injectTabIfAllowed = async (tab: chrome.tabs.Tab) => {
     return;
   }
 
+  const pageKey = getPageDraftKey(tab.url);
+  const activePages = await getActivePages();
+  if (!activePages[pageKey]) {
+    return;
+  }
+
   try {
     await injectTab(tab.id);
   } catch {
-    // The content script may already be injected or the page may be unsupported.
+    // Content script may already be injected or page unsupported.
   }
 };
 
@@ -108,7 +123,7 @@ chrome.action.onClicked.addListener((tab) => {
 
 chrome.tabs.onUpdated.addListener((_tabId, info, tab) => {
   if (info.status === "complete") {
-    void injectTabIfAllowed(tab);
+    void injectTabIfActivePage(tab);
   }
 });
 
@@ -116,6 +131,41 @@ chrome.runtime.onMessage.addListener((message: BrowserRuntimeMessage, sender, se
   if (message.type === "vibe-web-helper:get-site-access") {
     void (async () => {
       sendResponse(await getSiteAccess(message.url));
+    })();
+    return true;
+  }
+
+  if (message.type === "vibe-web-helper:activate-page") {
+    void (async () => {
+      const activePages = await getActivePages();
+      activePages[message.pageKey] = true;
+      await setActivePages(activePages);
+
+      // Inject the content script into the tab
+      try {
+        await injectTab(message.tabId);
+        sendResponse({ ok: true });
+      } catch (error) {
+        sendResponse({ ok: false, error: error instanceof Error ? error.message : String(error) });
+      }
+    })();
+    return true;
+  }
+
+  if (message.type === "vibe-web-helper:deactivate-page") {
+    void (async () => {
+      const activePages = await getActivePages();
+      delete activePages[message.pageKey];
+      await setActivePages(activePages);
+      sendResponse({ ok: true });
+    })();
+    return true;
+  }
+
+  if (message.type === "vibe-web-helper:get-page-active") {
+    void (async () => {
+      const activePages = await getActivePages();
+      sendResponse({ active: Boolean(activePages[message.pageKey]) });
     })();
     return true;
   }
@@ -151,10 +201,7 @@ chrome.runtime.onMessage.addListener((message: BrowserRuntimeMessage, sender, se
     const nextDrafts = addBrowserDraftItem(drafts, message.page, message.item, new Date().toISOString());
     await setDrafts(nextDrafts);
 
-    const settings = await getSettings();
-    if (settings.autoOpenSidePanel) {
-      await openSidePanelForSender(sender);
-    }
+    await openSidePanelForSender(sender);
 
     void chrome.runtime.sendMessage({
       type: "vibe-web-helper:drafts-changed",

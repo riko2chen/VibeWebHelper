@@ -7,13 +7,18 @@ export type Overlay = {
 export const createOverlay = (): Overlay => {
   const node = document.createElement("div");
   node.setAttribute("data-vibe-web-helper", "overlay");
-  node.style.position = "fixed";
-  node.style.pointerEvents = "none";
-  node.style.zIndex = "2147483646";
-  node.style.border = "2px solid #0f766e";
-  node.style.background = "rgba(15, 118, 110, 0.14)";
-  node.style.borderRadius = "10px";
-  node.style.display = "none";
+
+  Object.assign(node.style, {
+    position: "fixed",
+    pointerEvents: "none",
+    zIndex: "2147483646",
+    border: "1.5px solid #0d99ff",
+    background: "rgba(13, 153, 255, 0.08)",
+    borderRadius: "4px",
+    display: "none",
+    transition: "top 60ms ease, left 60ms ease, width 60ms ease, height 60ms ease"
+  });
+
   document.body.append(node);
 
   return {

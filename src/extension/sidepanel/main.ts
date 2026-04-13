@@ -4,294 +4,263 @@ import {
   removeBrowserDraftItem,
   updateBrowserDraftItem
 } from "../runtime/browserDraftStore";
-import { mergeSettings, SETTINGS_STORAGE_KEY, type ExtensionSettings } from "../runtime/messages";
-import { buildBrowserEditPrompt } from "../../shared/browserPrompt";
+import { buildBrowserEditPrompt, formatDraftAsJson, formatDraftAsMarkdown, getDraftExportBaseName } from "../export/formatters";
+import { downloadTextFile } from "../export/download";
+import { getBrowserLanguage, getEffectiveLocale } from "../runtime/i18n";
+import { mergeSettings, SETTINGS_STORAGE_KEY, ACTIVE_PAGES_STORAGE_KEY, type ExtensionSettings } from "../runtime/messages";
+import { renderAccessMarkup, renderInactiveMarkup, renderWorkspaceMarkup } from "./view";
 import type {
   BrowserEditDraft,
   BrowserEditDraftState,
   BrowserRuntimeMessage,
   BrowserSiteAccessResult
-} from "../../shared/browserTypes";
-import { getPageDraftKey } from "../../shared/pageKey";
-import { getOptionalHostPattern, isDefaultAllowedPage } from "../../shared/siteAccess";
+} from "../runtime/types";
+import { getPageDraftKey } from "../runtime/pageKey";
+import { getOptionalHostPattern, isDefaultAllowedPage } from "../runtime/siteAccess";
 
 const app = document.getElementById("app");
-if (!app) {
-  throw new Error("Missing side panel root");
-}
+if (!app) throw new Error("Missing #app");
+
+/* ── Storage helpers ──────────────────── */
 
 const getActiveTab = async () => {
-  const [tab] = await chrome.tabs.query({
-    active: true,
-    currentWindow: true
-  });
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   return tab;
 };
 
 const getDrafts = async () =>
   new Promise<BrowserEditDraftState>((resolve) => {
-    chrome.storage.local.get(BROWSER_DRAFTS_STORAGE_KEY, (result) => {
-      resolve((result[BROWSER_DRAFTS_STORAGE_KEY] as BrowserEditDraftState | undefined) ?? {});
+    chrome.storage.local.get(BROWSER_DRAFTS_STORAGE_KEY, (r) => {
+      resolve((r[BROWSER_DRAFTS_STORAGE_KEY] as BrowserEditDraftState | undefined) ?? {});
     });
   });
 
 const getSettings = async () =>
   new Promise<ExtensionSettings>((resolve) => {
-    chrome.storage.local.get(SETTINGS_STORAGE_KEY, (result) => {
-      resolve(mergeSettings(result[SETTINGS_STORAGE_KEY] as Partial<ExtensionSettings> | undefined));
+    chrome.storage.local.get(SETTINGS_STORAGE_KEY, (r) => {
+      resolve(mergeSettings(r[SETTINGS_STORAGE_KEY] as Partial<ExtensionSettings> | undefined));
     });
   });
 
-const setSettings = async (settings: ExtensionSettings) =>
+const saveSettings = async (s: ExtensionSettings) =>
   new Promise<void>((resolve) => {
-    chrome.storage.local.set(
-      {
-        [SETTINGS_STORAGE_KEY]: settings
-      },
-      () => resolve()
-    );
+    chrome.storage.local.set({ [SETTINGS_STORAGE_KEY]: s }, () => resolve());
   });
 
-const setDrafts = async (drafts: BrowserEditDraftState) =>
+const setDrafts = async (d: BrowserEditDraftState) =>
   new Promise<void>((resolve) => {
-    chrome.storage.local.set(
-      {
-        [BROWSER_DRAFTS_STORAGE_KEY]: drafts
-      },
-      () => resolve()
-    );
+    chrome.storage.local.set({ [BROWSER_DRAFTS_STORAGE_KEY]: d }, () => resolve());
   });
+
+const isPageActive = async (pageKey: string) => {
+  const r = (await chrome.runtime.sendMessage({
+    type: "vibe-web-helper:get-page-active", pageKey
+  } satisfies BrowserRuntimeMessage)) as { active: boolean };
+  return r.active;
+};
+
+const activatePage = async (pageKey: string, tabId: number) => {
+  await chrome.runtime.sendMessage({
+    type: "vibe-web-helper:activate-page", pageKey, tabId
+  } satisfies BrowserRuntimeMessage);
+};
+
+const deactivatePage = async (pageKey: string) => {
+  await chrome.runtime.sendMessage({
+    type: "vibe-web-helper:deactivate-page", pageKey
+  } satisfies BrowserRuntimeMessage);
+};
 
 const copyPrompt = async (draft: BrowserEditDraft, itemIds?: string[]) => {
-  const prompt = buildBrowserEditPrompt(draft, { itemIds });
-  await navigator.clipboard.writeText(prompt);
+  const s = await getSettings();
+  const locale = getEffectiveLocale(s.language, getBrowserLanguage());
+  await navigator.clipboard.writeText(buildBrowserEditPrompt(draft, { itemIds, locale }));
 };
 
-const escapeText = (value: string) =>
-  value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-
-const renderHeader = (title: string, settings: ExtensionSettings, url?: string) => `
-  <header class="panel__header">
-    <p class="eyebrow">Vibe Web Helper</p>
-    <div class="panel__switch-row">
-      <h1>${escapeText(title)}</h1>
-      <button class="switch ${settings.enabled ? "switch--on" : ""}" id="globalToggle" type="button">
-        ${settings.enabled ? "On" : "Off"}
-      </button>
-    </div>
-    ${url ? `<p class="url">${escapeText(url)}</p>` : ""}
-    <p class="hint">${settings.enabled ? "Shift+Click capture is enabled." : "Shift+Click capture is disabled."}</p>
-  </header>
-`;
-
-const attachGlobalToggle = (settings: ExtensionSettings) => {
-  app.querySelector("#globalToggle")?.addEventListener("click", async () => {
-    await setSettings({
-      ...settings,
-      enabled: !settings.enabled
-    });
-    await render();
-  });
-};
-
-const renderEmpty = (message: string, settings: ExtensionSettings) => {
-  app.innerHTML = `
-    <main class="panel">
-      ${renderHeader("Browser edit drafts", settings)}
-      <section class="empty">
-        <p>${escapeText(message)}</p>
-        <p class="hint">${settings.enabled ? "Hold Shift and click an element on the page, then describe the change." : "Turn the switch on before capturing page elements."}</p>
-      </section>
-    </main>
-  `;
-  attachGlobalToggle(settings);
+const exportDraft = async (draft: BrowserEditDraft, format: "md" | "json") => {
+  const s = await getSettings();
+  const locale = getEffectiveLocale(s.language, getBrowserLanguage());
+  const baseName = getDraftExportBaseName(draft);
+  if (format === "md") {
+    downloadTextFile(`${baseName}.md`, formatDraftAsMarkdown({ ...draft }, locale), "text/markdown");
+  } else {
+    downloadTextFile(`${baseName}.json`, formatDraftAsJson(draft), "application/json");
+  }
 };
 
 const getSiteAccess = async (url: string) =>
   chrome.runtime.sendMessage({
-    type: "vibe-web-helper:get-site-access",
-    url
+    type: "vibe-web-helper:get-site-access", url
   } satisfies BrowserRuntimeMessage) as Promise<BrowserSiteAccessResult>;
 
-const renderAccessRequest = (tab: chrome.tabs.Tab, settings: ExtensionSettings) => {
-  app.innerHTML = `
-    <main class="panel">
-      ${renderHeader("Enable this site", settings, tab.url)}
-      <section class="empty">
-        <p>This extension runs automatically on localhost and 127.0.0.1 only.</p>
-        <p class="hint">Grant access to this site if you want to capture UI edit requests here.</p>
-        <button class="button button--primary" id="enableSite" type="button">Enable on this site</button>
-        <p id="status" class="status"></p>
-      </section>
-    </main>
-  `;
-  attachGlobalToggle(settings);
+/* ── Status flash ─────────────────────── */
 
-  const status = app.querySelector<HTMLParagraphElement>("#status");
-  app.querySelector("#enableSite")?.addEventListener("click", async () => {
-    if (!tab.id || !tab.url) {
-      return;
-    }
+let statusTimer: ReturnType<typeof setTimeout> | undefined;
+const flash = (msg: string) => {
+  const el = app.querySelector<HTMLElement>("#status");
+  if (!el) return;
+  clearTimeout(statusTimer);
+  el.textContent = msg;
+  statusTimer = setTimeout(() => { el.textContent = ""; }, 1800);
+};
 
-    const granted = await chrome.permissions.request({
-      origins: [getOptionalHostPattern(tab.url)]
-    });
-    if (!granted) {
-      if (status) {
-        status.textContent = "Site access was not granted.";
-      }
-      return;
-    }
+/* ── Inline language switcher ─────────── */
 
-    const result = (await chrome.runtime.sendMessage({
-      type: "vibe-web-helper:inject-current-tab",
-      tabId: tab.id,
-      url: tab.url
-    } satisfies BrowserRuntimeMessage)) as BrowserSiteAccessResult;
-
-    if (status) {
-      status.textContent = result.ok
-        ? "Site enabled. Hold Shift and click an element on the page."
-        : result.error ?? "Site access was not granted.";
-    }
+const wireLangSelect = (settings: ExtensionSettings) => {
+  app.querySelector<HTMLSelectElement>("#langSelect")?.addEventListener("change", async (ev) => {
+    const select = ev.currentTarget as HTMLSelectElement;
+    await saveSettings({ ...settings, language: select.value as ExtensionSettings["language"] });
   });
 };
 
-const renderDraft = async (
-  draft: BrowserEditDraft,
-  drafts: BrowserEditDraftState,
-  settings: ExtensionSettings
-) => {
-  app.innerHTML = `
-    <main class="panel">
-      ${renderHeader(draft.page.title || "Current page", settings, draft.page.url)}
+/* ── Render: inactive ─────────────────── */
 
-      <section class="toolbar">
-        <button class="button button--primary" id="copyAll" type="button">Copy page prompt</button>
-        <button class="button" id="clearPage" type="button">Clear page</button>
-      </section>
+const showInactive = async (url?: string, pageKey?: string, tabId?: number) => {
+  const settings = await getSettings();
+  const locale = getEffectiveLocale(settings.language, getBrowserLanguage());
+  app.innerHTML = renderInactiveMarkup(locale, settings, url);
 
-      <section class="items">
-        ${draft.items
-          .map(
-            (item, index) => `
-              <article class="item" data-item-id="${escapeText(item.itemId)}">
-                <div class="item__topline">
-                  <strong>${index + 1}. ${escapeText(item.elementText || item.selectors.css[0] || "Selected element")}</strong>
-                  <button class="link-button" data-action="copy-one" type="button">Copy</button>
-                </div>
-                <textarea data-action="instruction" rows="4">${escapeText(item.instruction)}</textarea>
-                <details>
-                  <summary>Locator context</summary>
-                  <div class="locator">
-                    <p><span>CSS</span>${escapeText(item.selectors.css.join("\n") || "(none)")}</p>
-                    <p><span>XPath</span>${escapeText(item.selectors.xpath.join("\n") || "(none)")}</p>
-                    <pre>${escapeText(item.htmlSnippet)}</pre>
-                  </div>
-                </details>
-                <button class="danger" data-action="remove" type="button">Remove</button>
-              </article>
-            `
-          )
-          .join("")}
-      </section>
+  if (pageKey && tabId !== undefined) {
+    app.querySelector("#activateToggle")?.addEventListener("click", async () => {
+      await activatePage(pageKey, tabId);
+      await render();
+    });
+  }
+  wireLangSelect(settings);
+};
 
-      <p id="status" class="status"></p>
-    </main>
-  `;
-  attachGlobalToggle(settings);
+/* ── Render: access request ───────────── */
 
-  const status = app.querySelector<HTMLParagraphElement>("#status");
-  const setStatus = (message: string) => {
-    if (status) {
-      status.textContent = message;
+const showAccess = async (tab: chrome.tabs.Tab) => {
+  const settings = await getSettings();
+  const locale = getEffectiveLocale(settings.language, getBrowserLanguage());
+  app.innerHTML = renderAccessMarkup(tab.url, locale);
+
+  app.querySelector("#enableSite")?.addEventListener("click", async () => {
+    if (!tab.id || !tab.url) return;
+    const granted = await chrome.permissions.request({ origins: [getOptionalHostPattern(tab.url)] });
+    if (!granted) {
+      const el = app.querySelector<HTMLElement>("#status");
+      if (el) el.textContent = t(locale, "panel.access.denied");
+      return;
     }
-  };
+    await chrome.runtime.sendMessage({
+      type: "vibe-web-helper:inject-current-tab",
+      tabId: tab.id, url: tab.url
+    } satisfies BrowserRuntimeMessage);
+    await render();
+  });
+};
+
+/* ── Render: workspace ────────────────── */
+
+const showWorkspace = async (
+  draft: BrowserEditDraft | null,
+  drafts: BrowserEditDraftState,
+  pageKey: string,
+  tabId: number
+) => {
+  const settings = await getSettings();
+  const locale = getEffectiveLocale(settings.language, getBrowserLanguage());
+  app.innerHTML = renderWorkspaceMarkup(draft, locale, settings);
+
+  app.querySelector("#activateToggle")?.addEventListener("click", async () => {
+    await deactivatePage(pageKey);
+    await render();
+  });
+
+  wireLangSelect(settings);
+
+  if (!draft || draft.items.length === 0) return;
 
   app.querySelector("#copyAll")?.addEventListener("click", async () => {
     await copyPrompt(draft);
-    setStatus("Copied page prompt.");
+    flash(t(locale, "panel.status.copiedPage"));
+  });
+
+  app.querySelector("#exportMarkdown")?.addEventListener("click", async () => {
+    try { await exportDraft(draft, "md"); flash(t(locale, "panel.status.exportedMarkdown")); }
+    catch (e) { flash(e instanceof Error ? e.message : String(e)); }
+  });
+
+  app.querySelector("#exportJson")?.addEventListener("click", async () => {
+    try { await exportDraft(draft, "json"); flash(t(locale, "panel.status.exportedJson")); }
+    catch (e) { flash(e instanceof Error ? e.message : String(e)); }
   });
 
   app.querySelector("#clearPage")?.addEventListener("click", async () => {
     await setDrafts(clearBrowserDraft(drafts, draft.pageKey));
-    setStatus("Cleared page draft.");
+    flash(t(locale, "panel.status.cleared"));
     await render();
   });
 
-  app.querySelectorAll<HTMLElement>(".item").forEach((element) => {
-    const itemId = element.dataset.itemId;
-    if (!itemId) {
-      return;
-    }
+  app.querySelectorAll<HTMLElement>(".item").forEach((el) => {
+    const itemId = el.dataset.itemId;
+    if (!itemId) return;
 
-    element.querySelector("[data-action='copy-one']")?.addEventListener("click", async () => {
+    el.querySelector("[data-action='copy-one']")?.addEventListener("click", async () => {
       await copyPrompt(draft, [itemId]);
-      setStatus("Copied item prompt.");
+      flash(t(locale, "panel.status.copiedItem"));
     });
 
-    element.querySelector("[data-action='remove']")?.addEventListener("click", async () => {
+    el.querySelector("[data-action='remove']")?.addEventListener("click", async () => {
       await setDrafts(removeBrowserDraftItem(drafts, draft.pageKey, itemId, new Date().toISOString()));
       await render();
     });
 
-    element.querySelector<HTMLTextAreaElement>("[data-action='instruction']")?.addEventListener("change", async (event) => {
-      const textarea = event.currentTarget;
-      await setDrafts(
-        updateBrowserDraftItem(drafts, draft.pageKey, itemId, textarea.value, new Date().toISOString())
-      );
-      setStatus("Updated request.");
+    el.querySelector<HTMLTextAreaElement>("[data-action='instruction']")?.addEventListener("change", async (ev) => {
+      const ta = ev.currentTarget as HTMLTextAreaElement | null;
+      if (!ta) return;
+      await setDrafts(updateBrowserDraftItem(drafts, draft.pageKey, itemId, ta.value, new Date().toISOString()));
+      flash(t(locale, "panel.status.updated"));
     });
   });
 };
 
+/* ── Main render ──────────────────────── */
+
 const render = async () => {
-  const settings = await getSettings();
   const tab = await getActiveTab();
-  if (!tab.url) {
-    renderEmpty("No active page.", settings);
+
+  if (!tab?.url) {
+    await showInactive();
     return;
   }
 
   if (!isDefaultAllowedPage(tab.url)) {
     const access = await getSiteAccess(tab.url);
     if (!access.hasOptionalAccess) {
-      renderAccessRequest(tab, settings);
+      await showAccess(tab);
       return;
     }
   }
 
   const pageKey = getPageDraftKey(tab.url);
-  const drafts = await getDrafts();
-  const draft = drafts[pageKey];
-  if (!draft || draft.items.length === 0) {
-    renderEmpty("No captured edits for this page yet.", settings);
+  const active = await isPageActive(pageKey);
+
+  if (!active) {
+    await showInactive(tab.url, pageKey, tab.id);
     return;
   }
 
-  await renderDraft(draft, drafts, settings);
+  const drafts = await getDrafts();
+  const draft = drafts[pageKey] ?? null;
+  await showWorkspace(draft, drafts, pageKey, tab.id!);
 };
 
-chrome.storage.onChanged.addListener((changes, areaName) => {
-  if (areaName === "local" && (changes[BROWSER_DRAFTS_STORAGE_KEY] || changes[SETTINGS_STORAGE_KEY])) {
+/* ── Listeners ────────────────────────── */
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && (changes[BROWSER_DRAFTS_STORAGE_KEY] || changes[SETTINGS_STORAGE_KEY] || changes[ACTIVE_PAGES_STORAGE_KEY])) {
     void render();
   }
 });
 
-chrome.runtime.onMessage.addListener((message: BrowserRuntimeMessage) => {
-  if (message.type === "vibe-web-helper:drafts-changed") {
-    void render();
-  }
+chrome.runtime.onMessage.addListener((msg: BrowserRuntimeMessage) => {
+  if (msg.type === "vibe-web-helper:drafts-changed") void render();
 });
 
-chrome.tabs.onActivated.addListener(() => {
-  void render();
-});
-
-chrome.tabs.onUpdated.addListener((_tabId, info) => {
-  if (info.status === "complete") {
-    void render();
-  }
-});
+chrome.tabs.onActivated.addListener(() => void render());
+chrome.tabs.onUpdated.addListener((_id, info) => { if (info.status === "complete") void render(); });
 
 void render();

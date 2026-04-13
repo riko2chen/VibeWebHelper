@@ -24,22 +24,23 @@ This follows Chrome's recommended direction for optional permissions: request ac
 
 Suggested store copy:
 
-> Vibe Web Helper runs automatically on localhost and 127.0.0.1 so developers can capture UI edit requests from local development pages. For any other website, the extension asks for site-specific permission before it runs.
+> Vibe Web Helper works right away on localhost and 127.0.0.1. On any other site, it asks for permission first, so people can clearly choose where they want to use it.
 
 ## Current Extension Behavior
 
 - Runs automatically on local development pages only.
-- Captures `Shift + Click` interactions on page elements.
-- Opens a small in-page request dialog.
-- Copies the single captured prompt immediately, when enabled.
-- Stores captured items locally in Chrome extension storage.
-- Shows all captured edits for the current page in the Chrome Side Panel.
-- Allows copying one item or the full page prompt.
+- Lets people hold `Shift` and click the part of the page they want to change.
+- Opens a small box to describe the change in plain language.
+- Copies the captured content right away when available.
+- Keeps saved changes locally in Chrome extension storage.
+- Shows all saved changes for the current page in the Chrome Side Panel.
+- Lets people copy one change or all changes for the page.
+- Lets people download the current page changes as Markdown or JSON.
 
 ## Store Listing Checklist
 
 - Extension name: `Vibe Web Helper`
-- Short description: capture page UI edit requests and copy AI-ready prompts
+- Short description: describe page changes, then copy or download them for AI
 - Category: Developer Tools
 - Screenshots:
   - Side panel with captured edits
@@ -53,8 +54,9 @@ Suggested store copy:
 - Privacy disclosure:
   - No remote server is required for browser-only mode.
   - Captured edit drafts are stored in Chrome extension local storage.
-  - Prompt text is copied to the user's clipboard only after user capture.
-  - External sites require explicit user-granted site access.
+- Prompt text is copied to the user's clipboard only after user capture.
+- Exported Markdown or JSON files are generated locally in the browser.
+- External sites require explicit user-granted site access.
 
 ## Pre-Submission Checks
 
@@ -62,6 +64,7 @@ Suggested store copy:
 - Run `npm run build:extension`.
 - Load `dist/extension` unpacked and verify local-page capture.
 - Verify a non-local page does not get content script behavior before permission is granted.
-- Verify `Enable on this site` prompts for permission and injects the content script.
+- Verify `Allow this site` prompts for permission and injects the content script.
 - Verify one captured item is copied immediately.
 - Verify the side panel can copy the full page prompt.
+- Verify the side panel can export Markdown and JSON for the current page draft.

@@ -1,4 +1,4 @@
-import type { EditItem, PageContext } from "./types";
+import type { EditItem, PageContext } from "../../shared/types";
 
 export type BrowserEditDraft = {
   pageKey: string;
@@ -32,6 +32,22 @@ export type BrowserGetSiteAccessMessage = {
   url: string;
 };
 
+export type BrowserActivatePageMessage = {
+  type: "vibe-web-helper:activate-page";
+  pageKey: string;
+  tabId: number;
+};
+
+export type BrowserDeactivatePageMessage = {
+  type: "vibe-web-helper:deactivate-page";
+  pageKey: string;
+};
+
+export type BrowserGetPageActiveMessage = {
+  type: "vibe-web-helper:get-page-active";
+  pageKey: string;
+};
+
 export type BrowserSiteAccessResult = {
   ok: boolean;
   defaultAllowed: boolean;
@@ -43,4 +59,7 @@ export type BrowserRuntimeMessage =
   | BrowserCaptureMessage
   | BrowserDraftsChangedMessage
   | BrowserRequestSiteAccessMessage
-  | BrowserGetSiteAccessMessage;
+  | BrowserGetSiteAccessMessage
+  | BrowserActivatePageMessage
+  | BrowserDeactivatePageMessage
+  | BrowserGetPageActiveMessage;

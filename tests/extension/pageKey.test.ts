@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { getPageDraftKey } from "../../src/shared/pageKey";
+import { getPageDraftKey } from "../../src/extension/runtime/pageKey";
 
 describe("getPageDraftKey", () => {
   it("groups drafts by the full page URL including query string", () => {

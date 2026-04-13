@@ -11,7 +11,8 @@ describe("getDialogPosition", () => {
     );
 
     expect(position.left).toBe(100);
-    expect(position.top).toBe(132);
+    // GAP=10, so top = 80 + 40 + 10 = 130
+    expect(position.top).toBe(130);
   });
 
   it("keeps the dialog inside the viewport", () => {
@@ -21,7 +22,8 @@ describe("getDialogPosition", () => {
       { width: 320, height: 220 }
     );
 
-    expect(position.left).toBeLessThanOrEqual(664);
-    expect(position.top).toBeLessThanOrEqual(564);
+    // EDGE=12, so max left = 1000-320-12 = 668, max top = 800-220-12 = 568
+    expect(position.left).toBeLessThanOrEqual(668);
+    expect(position.top).toBeLessThanOrEqual(568);
   });
 });

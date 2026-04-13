@@ -18,155 +18,176 @@ type DialogController = {
 type DialogOptions = {
   onSubmit: (result: DialogSubmit) => void | Promise<void>;
   onCancel: () => void;
-};
-
-type ViewportSize = {
-  width: number;
-  height: number;
-};
-
-type DialogSize = {
-  width: number;
-  height: number;
-};
-
-const GAP = 12;
-const EDGE_PADDING = 16;
-
-export const getDialogPosition = (
-  anchorRect: { x: number; y: number; width: number; height: number },
-  viewport: ViewportSize,
-  dialog: DialogSize
-) => {
-  const maxLeft = viewport.width - dialog.width - EDGE_PADDING;
-  const maxTop = viewport.height - dialog.height - EDGE_PADDING;
-  const preferredTop = anchorRect.y + anchorRect.height + GAP;
-  const fallbackTop = anchorRect.y - dialog.height - GAP;
-  const top = preferredTop <= maxTop ? preferredTop : Math.max(EDGE_PADDING, fallbackTop);
-
-  return {
-    left: Math.max(EDGE_PADDING, Math.min(anchorRect.x, maxLeft)),
-    top: Math.max(EDGE_PADDING, Math.min(top, maxTop))
+  copy?: {
+    placeholder: string;
+    cancel: string;
+    save: string;
+    empty: string;
   };
 };
 
-export const createDialog = ({ onSubmit, onCancel }: DialogOptions): DialogController => {
+type ViewportSize = { width: number; height: number };
+type DialogSize = { width: number; height: number };
+
+const GAP = 10;
+const EDGE = 12;
+
+export const getDialogPosition = (
+  anchor: { x: number; y: number; width: number; height: number },
+  vp: ViewportSize,
+  dl: DialogSize
+) => {
+  const maxL = vp.width - dl.width - EDGE;
+  const maxT = vp.height - dl.height - EDGE;
+  const below = anchor.y + anchor.height + GAP;
+  const above = anchor.y - dl.height - GAP;
+  const top = below <= maxT ? below : Math.max(EDGE, above);
+  return {
+    left: Math.max(EDGE, Math.min(anchor.x, maxL)),
+    top: Math.max(EDGE, Math.min(top, maxT))
+  };
+};
+
+const s = (el: HTMLElement, styles: Partial<CSSStyleDeclaration>) => Object.assign(el.style, styles);
+
+export const createDialog = ({ onSubmit, onCancel, copy }: DialogOptions): DialogController => {
+  const l = {
+    placeholder: copy?.placeholder ?? "What should change?",
+    cancel: copy?.cancel ?? "Cancel",
+    save: copy?.save ?? "Save",
+    empty: copy?.empty ?? "Describe the change first."
+  };
+
   const root = document.createElement("section");
   root.setAttribute("data-vibe-web-helper", "dialog");
-  root.style.position = "fixed";
-  root.style.top = "24px";
-  root.style.left = "24px";
-  root.style.width = "320px";
-  root.style.zIndex = "2147483647";
-  root.style.background = "#0f172a";
-  root.style.color = "#e2e8f0";
-  root.style.padding = "16px";
-  root.style.borderRadius = "14px";
-  root.style.boxShadow = "0 20px 45px rgba(15, 23, 42, 0.35)";
-  root.style.fontFamily = "ui-sans-serif, system-ui, sans-serif";
-  root.style.display = "none";
+  s(root, {
+    position: "fixed",
+    top: "24px",
+    left: "24px",
+    width: "260px",
+    zIndex: "2147483647",
+    background: "#2c2c2c",
+    color: "#fff",
+    padding: "12px",
+    borderRadius: "10px",
+    border: "1px solid rgba(255,255,255,0.08)",
+    boxShadow: "0 16px 48px rgba(0,0,0,0.4), 0 0 0 0.5px rgba(0,0,0,0.2)",
+    fontFamily: "-apple-system, BlinkMacSystemFont, Inter, system-ui, sans-serif",
+    fontSize: "13px",
+    display: "none",
+    opacity: "0",
+    transform: "translateY(4px)",
+    transition: "opacity 150ms cubic-bezier(0.2,0,0,1), transform 150ms cubic-bezier(0.2,0,0,1)"
+  });
 
-  const title = document.createElement("h2");
-  title.style.margin = "0 0 8px";
-  title.style.fontSize = "16px";
-
-  const summary = document.createElement("p");
-  summary.style.margin = "0 0 12px";
-  summary.style.fontSize = "13px";
-  summary.style.lineHeight = "1.4";
-  summary.style.color = "#cbd5e1";
+  const title = document.createElement("p");
+  s(title, {
+    margin: "0 0 8px",
+    fontSize: "11px",
+    fontWeight: "500",
+    color: "rgba(255,255,255,0.35)",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap"
+  });
 
   const textarea = document.createElement("textarea");
-  textarea.rows = 5;
-  textarea.placeholder = "Describe the UI change you want.";
-  textarea.style.width = "100%";
-  textarea.style.boxSizing = "border-box";
-  textarea.style.borderRadius = "10px";
-  textarea.style.border = "1px solid #334155";
-  textarea.style.background = "#020617";
-  textarea.style.color = "#f8fafc";
-  textarea.style.padding = "10px";
+  textarea.rows = 2;
+  textarea.placeholder = l.placeholder;
+  s(textarea, {
+    width: "100%",
+    boxSizing: "border-box",
+    borderRadius: "6px",
+    border: "1px solid rgba(255,255,255,0.08)",
+    background: "#1a1a1a",
+    color: "#fff",
+    padding: "8px 10px",
+    fontSize: "13px",
+    lineHeight: "1.5",
+    resize: "vertical",
+    fontFamily: "inherit",
+    outline: "none",
+    transition: "border-color 150ms ease"
+  });
+  textarea.addEventListener("focus", () => { textarea.style.borderColor = "rgba(13,153,255,0.5)"; });
+  textarea.addEventListener("blur", () => { textarea.style.borderColor = "rgba(255,255,255,0.08)"; });
 
   const status = document.createElement("p");
-  status.style.margin = "10px 0 0";
-  status.style.fontSize = "12px";
-  status.style.color = "#93c5fd";
+  s(status, { margin: "6px 0 0", fontSize: "11px", color: "rgba(255,255,255,0.3)" });
 
-  const buttonRow = document.createElement("div");
-  buttonRow.style.display = "flex";
-  buttonRow.style.gap = "8px";
-  buttonRow.style.marginTop = "12px";
+  const btnRow = document.createElement("div");
+  s(btnRow, { display: "flex", gap: "6px", marginTop: "8px" });
 
-  const cancel = document.createElement("button");
-  cancel.textContent = "Cancel";
-  cancel.type = "button";
-  cancel.style.flex = "1";
+  const mkBtn = (text: string, primary: boolean) => {
+    const b = document.createElement("button");
+    b.textContent = text;
+    b.type = "button";
+    s(b, {
+      flex: "1",
+      border: "none",
+      borderRadius: "6px",
+      padding: "7px 10px",
+      fontWeight: "600",
+      fontSize: "12px",
+      cursor: "pointer",
+      fontFamily: "inherit",
+      transition: "all 120ms ease",
+      background: primary ? "#0d99ff" : "rgba(255,255,255,0.08)",
+      color: primary ? "#fff" : "rgba(255,255,255,0.6)"
+    });
+    b.addEventListener("mouseenter", () => { b.style.background = primary ? "#0b85e0" : "rgba(255,255,255,0.12)"; });
+    b.addEventListener("mouseleave", () => { b.style.background = primary ? "#0d99ff" : "rgba(255,255,255,0.08)"; });
+    return b;
+  };
 
-  const submit = document.createElement("button");
-  submit.textContent = "Save";
-  submit.type = "button";
-  submit.style.flex = "1";
-  submit.style.background = "#14b8a6";
-  submit.style.color = "#042f2e";
-
-  for (const button of [cancel, submit]) {
-    button.style.border = "none";
-    button.style.borderRadius = "10px";
-    button.style.padding = "10px 12px";
-    button.style.fontWeight = "600";
-    button.style.cursor = "pointer";
-  }
-
-  buttonRow.append(cancel, submit);
-  root.append(title, summary, textarea, buttonRow, status);
+  const cancel = mkBtn(l.cancel, false);
+  const submit = mkBtn(l.save, true);
+  btnRow.append(cancel, submit);
+  root.append(title, textarea, btnRow, status);
   document.body.append(root);
 
-  cancel.addEventListener("click", () => {
+  const closeDialog = () => {
+    root.style.opacity = "0";
+    root.style.transform = "translateY(4px)";
+    setTimeout(() => { root.style.display = "none"; }, 140);
     textarea.value = "";
     status.textContent = "";
-    root.style.display = "none";
-    onCancel();
-  });
+  };
+
+  cancel.addEventListener("click", () => { closeDialog(); onCancel(); });
 
   submit.addEventListener("click", async () => {
     const instruction = textarea.value.trim();
-    if (!instruction) {
-      status.textContent = "Enter a change request first.";
-      return;
-    }
-    textarea.value = "";
-    status.textContent = "";
-    root.style.display = "none";
-    try {
-      await onSubmit({ instruction });
-    } catch (error) {
-      console.error("Vibe Web Helper submit failed", error);
-    }
+    if (!instruction) { status.textContent = l.empty; return; }
+    closeDialog();
+    try { await onSubmit({ instruction }); }
+    catch (e) { console.error("Vibe Web Helper submit failed", e); }
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && root.style.display !== "none") { closeDialog(); onCancel(); }
   });
 
   return {
     element: root,
     open: (state) => {
       title.textContent = state.title;
-      summary.textContent = state.summary;
       status.textContent = "";
       root.style.display = "block";
-      const position = getDialogPosition(
+      const pos = getDialogPosition(
         state.anchorRect,
         { width: window.innerWidth, height: window.innerHeight },
-        { width: root.offsetWidth || 320, height: root.offsetHeight || 220 }
+        { width: root.offsetWidth || 260, height: root.offsetHeight || 160 }
       );
-      root.style.left = `${position.left}px`;
-      root.style.top = `${position.top}px`;
+      root.style.left = `${pos.left}px`;
+      root.style.top = `${pos.top}px`;
+      requestAnimationFrame(() => {
+        root.style.opacity = "1";
+        root.style.transform = "translateY(0)";
+      });
       textarea.focus();
     },
-    close: () => {
-      root.style.display = "none";
-      textarea.value = "";
-      status.textContent = "";
-    },
-    setStatus: (message) => {
-      status.textContent = message;
-    }
+    close: closeDialog,
+    setStatus: (m) => { status.textContent = m; }
   };
 };

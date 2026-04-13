@@ -5,6 +5,7 @@ import esbuild from "esbuild";
 
 const root = process.cwd();
 const outdir = join(root, "dist", "extension");
+const iconSizes = [16, 32, 48, 128];
 
 rmSync(outdir, { recursive: true, force: true });
 mkdirSync(outdir, { recursive: true });
@@ -13,7 +14,6 @@ await esbuild.build({
   entryPoints: {
     content: "src/extension/content/index.ts",
     background: "src/extension/background/service-worker.ts",
-    options: "src/extension/options/main.ts",
     sidepanel: "src/extension/sidepanel/main.ts"
   },
   outdir,
@@ -25,25 +25,12 @@ await esbuild.build({
   platform: "browser"
 });
 
-copyFileSync("src/extension/options/options.css", join(outdir, "options.css"));
 copyFileSync("src/extension/sidepanel/panel.css", join(outdir, "panel.css"));
+mkdirSync(join(outdir, "icons"), { recursive: true });
 
-writeFileSync(
-  join(outdir, "options.html"),
-  `<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Vibe Web Helper</title>
-    <link rel="stylesheet" href="./options.css" />
-  </head>
-  <body>
-    <div id="app"></div>
-    <script src="./options.js"></script>
-  </body>
-</html>`
-);
+for (const size of iconSizes) {
+  copyFileSync(`public/icons/icon-${size}.png`, join(outdir, "icons", `icon-${size}.png`));
+}
 
 writeFileSync(
   join(outdir, "sidepanel.html"),
@@ -78,8 +65,18 @@ writeFileSync(
         "https://localhost/*"
       ],
       optional_host_permissions: ["http://*/*", "https://*/*"],
+      icons: {
+        16: "icons/icon-16.png",
+        32: "icons/icon-32.png",
+        48: "icons/icon-48.png",
+        128: "icons/icon-128.png"
+      },
       action: {
-        default_title: "Vibe Web Helper"
+        default_title: "Vibe Web Helper",
+        default_icon: {
+          16: "icons/icon-16.png",
+          32: "icons/icon-32.png"
+        }
       },
       side_panel: {
         default_path: "sidepanel.html"
@@ -98,8 +95,7 @@ writeFileSync(
           js: ["content.js"],
           run_at: "document_idle"
         }
-      ],
-      options_page: "options.html"
+      ]
     },
     null,
     2

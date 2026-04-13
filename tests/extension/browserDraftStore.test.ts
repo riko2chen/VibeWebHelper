@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { addBrowserDraftItem, clearBrowserDraft, createBrowserDraftState } from "../../src/extension/runtime/browserDraftStore";
-import type { EditItem, PageContext } from "../../src/shared/types";
+import type { PageContext, EditItem } from "../../src/shared/types";
 
 const page: PageContext = {
   url: "http://localhost:5173/settings#ignored",

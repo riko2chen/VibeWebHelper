@@ -35,6 +35,8 @@ describe("dialog submit", () => {
     button.click();
     await Promise.resolve();
 
+    // Dialog uses a 180ms animation before setting display:none
+    vi.advanceTimersByTime(200);
     expect(dialog.element.style.display).toBe("none");
 
     vi.useRealTimers();

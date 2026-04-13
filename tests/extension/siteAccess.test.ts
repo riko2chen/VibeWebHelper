@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { getOptionalHostPattern, isDefaultAllowedPage } from "../../src/shared/siteAccess";
+import { getOptionalHostPattern, isDefaultAllowedPage } from "../../src/extension/runtime/siteAccess";
 
 describe("siteAccess", () => {
   it("allows localhost and 127.0.0.1 by default", () => {

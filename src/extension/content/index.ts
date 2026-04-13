@@ -1,17 +1,13 @@
 import { createDialog } from "./dialog";
 import { createInspector } from "./inspector";
 import { createOverlay } from "./overlay";
-import { SETTINGS_STORAGE_KEY, DEFAULT_SETTINGS, mergeSettings, type ExtensionSettings } from "../runtime/messages";
-import { buildBrowserEditPrompt } from "../../shared/browserPrompt";
-import type { BrowserCaptureMessage, BrowserEditDraft } from "../../shared/browserTypes";
-import { getPageDraftKey } from "../../shared/pageKey";
+import { SETTINGS_STORAGE_KEY, mergeSettings, type ExtensionSettings } from "../runtime/messages";
+import { buildBrowserEditPrompt } from "../export/formatters";
+import { getBrowserLanguage, getEffectiveLocale, t } from "../runtime/i18n";
+import type { BrowserCaptureMessage, BrowserEditDraft } from "../runtime/types";
+import { getPageDraftKey } from "../runtime/pageKey";
 import { getSelectorCandidates } from "../../shared/selectors";
 import type { EditItem, PageContext } from "../../shared/types";
-
-type BrowserStorage = {
-  get: (key: string) => Promise<Record<string, unknown>>;
-  set: (value: Record<string, unknown>) => Promise<void>;
-};
 
 declare global {
   interface Window {
@@ -19,32 +15,17 @@ declare global {
   }
 }
 
-const getStorage = (): BrowserStorage | null => {
+const loadSettings = async (): Promise<ExtensionSettings> => {
   const storage = chrome?.storage?.local;
   if (!storage) {
-    return null;
+    return { language: "system" };
   }
 
-  return {
-    get: (key) =>
-      new Promise((resolve) => {
-        storage.get(key, (result) => resolve(result));
-      }),
-    set: (value) =>
-      new Promise((resolve) => {
-        storage.set(value, () => resolve());
-      })
-  };
-};
-
-const loadSettings = async (): Promise<ExtensionSettings> => {
-  const storage = getStorage();
-  if (!storage) {
-    return DEFAULT_SETTINGS;
-  }
-
-  const result = await storage.get(SETTINGS_STORAGE_KEY);
-  return mergeSettings(result[SETTINGS_STORAGE_KEY] as Partial<ExtensionSettings> | undefined);
+  return new Promise((resolve) => {
+    storage.get(SETTINGS_STORAGE_KEY, (result) => {
+      resolve(mergeSettings(result[SETTINGS_STORAGE_KEY] as Partial<ExtensionSettings> | undefined));
+    });
+  });
 };
 
 const getPageContext = (): PageContext => ({
@@ -86,10 +67,6 @@ const createEditItem = (element: Element, instruction: string): EditItem => {
   };
 };
 
-const copyText = async (value: string) => {
-  await navigator.clipboard.writeText(value);
-};
-
 const notifyCapture = async (page: PageContext, item: EditItem, copiedPrompt: string) => {
   const message: BrowserCaptureMessage = {
     type: "vibe-web-helper:capture-item",
@@ -110,17 +87,37 @@ const createHostRoot = () => {
 const renderToast = (root: HTMLElement, message: string) => {
   const toast = document.createElement("div");
   toast.textContent = message;
-  toast.style.position = "fixed";
-  toast.style.bottom = "24px";
-  toast.style.left = "24px";
-  toast.style.padding = "10px 12px";
-  toast.style.borderRadius = "12px";
-  toast.style.background = "#020617";
-  toast.style.color = "#e2e8f0";
-  toast.style.zIndex = "2147483647";
-  toast.style.fontFamily = "ui-sans-serif, system-ui, sans-serif";
+  Object.assign(toast.style, {
+    position: "fixed",
+    bottom: "20px",
+    left: "50%",
+    transform: "translateX(-50%) translateY(6px)",
+    padding: "6px 14px",
+    borderRadius: "6px",
+    background: "#2c2c2c",
+    border: "1px solid rgba(255,255,255,0.08)",
+    color: "#fff",
+    fontSize: "12px",
+    fontWeight: "500",
+    fontFamily: "-apple-system, BlinkMacSystemFont, Inter, system-ui, sans-serif",
+    zIndex: "2147483647",
+    boxShadow: "0 8px 24px rgba(0,0,0,0.3)",
+    opacity: "0",
+    transition: "all 200ms cubic-bezier(0.2,0,0,1)",
+    whiteSpace: "nowrap"
+  });
   root.append(toast);
-  window.setTimeout(() => toast.remove(), 4000);
+
+  requestAnimationFrame(() => {
+    toast.style.opacity = "1";
+    toast.style.transform = "translateX(-50%) translateY(0)";
+  });
+
+  setTimeout(() => {
+    toast.style.opacity = "0";
+    toast.style.transform = "translateX(-50%) translateY(6px)";
+    setTimeout(() => toast.remove(), 200);
+  }, 2000);
 };
 
 const initialize = async () => {
@@ -134,12 +131,18 @@ const initialize = async () => {
   const overlay = createOverlay();
   let selectedElement: Element | null = null;
 
+  const getLocale = () => getEffectiveLocale(settings.language, getBrowserLanguage());
+
   const dialog = createDialog({
+    copy: {
+      placeholder: t(getLocale(), "dialog.placeholder"),
+      cancel: t(getLocale(), "dialog.cancel"),
+      save: t(getLocale(), "dialog.save"),
+      empty: t(getLocale(), "dialog.empty")
+    },
     onSubmit: async ({ instruction }) => {
-      if (!selectedElement) {
-        dialog.setStatus("No selected element.");
-        return;
-      }
+      const locale = getLocale();
+      if (!selectedElement) return;
 
       const page = getPageContext();
       const pageKey = getPageDraftKey(page.url);
@@ -150,25 +153,20 @@ const initialize = async () => {
         items: [item],
         updatedAt: item.capturedAt
       };
-      const copiedPrompt = buildBrowserEditPrompt(singleDraft);
-      let copied = false;
+      const copiedPrompt = buildBrowserEditPrompt(singleDraft, { locale });
 
-      dialog.setStatus("Saving to side panel...");
-      if (settings.autoCopyOnCapture) {
-        dialog.setStatus("Copying prompt and saving to side panel...");
-        try {
-          await copyText(copiedPrompt);
-          copied = true;
-        } catch {
-          copied = false;
-        }
+      let copied = false;
+      try {
+        await navigator.clipboard.writeText(copiedPrompt);
+        copied = true;
+      } catch {
+        copied = false;
       }
+
       await notifyCapture(page, item, copiedPrompt);
       renderToast(
         root,
-        copied
-          ? "Prompt copied. Open the side panel to review all captured edits."
-          : "Captured. Open the side panel to copy the prompt."
+        copied ? t(locale, "content.toastCopied") : t(locale, "content.toastCaptured")
       );
 
       dialog.close();
@@ -184,24 +182,19 @@ const initialize = async () => {
   root.append(dialog.element);
 
   chrome.storage?.onChanged.addListener((changes, areaName) => {
-    if (areaName !== "local" || !changes[SETTINGS_STORAGE_KEY]) {
-      return;
-    }
+    if (areaName !== "local" || !changes[SETTINGS_STORAGE_KEY]) return;
     settings = mergeSettings(changes[SETTINGS_STORAGE_KEY].newValue as Partial<ExtensionSettings>);
-    if (!settings.enabled) {
-      selectedElement = null;
-      dialog.close();
-      overlay.clear();
-    }
+    const locale = getLocale();
+    const textarea = dialog.element.querySelector("textarea");
+    const buttons = dialog.element.querySelectorAll("button");
+    if (textarea) textarea.placeholder = t(locale, "dialog.placeholder");
+    if (buttons[0]) buttons[0].textContent = t(locale, "dialog.cancel");
+    if (buttons[1]) buttons[1].textContent = t(locale, "dialog.save");
   });
 
   createInspector({
     ignoreRoot: root,
     onHover: (element) => {
-      if (!settings.enabled) {
-        overlay.clear();
-        return;
-      }
       if (!element) {
         overlay.clear();
         return;
@@ -209,15 +202,11 @@ const initialize = async () => {
       overlay.highlight(element);
     },
     onCapture: (element) => {
-      if (!settings.enabled) {
-        overlay.clear();
-        return;
-      }
       selectedElement = element;
       overlay.highlight(element);
       dialog.open({
-        title: "Capture edit request",
-        summary: `${element.tagName.toLowerCase()} • ${(trimText(element.textContent ?? "") || "empty element").slice(0, 80)}`,
+        title: `${element.tagName.toLowerCase()} · ${(trimText(element.textContent ?? "") || "empty").slice(0, 50)}`,
+        summary: "",
         anchorRect: element.getBoundingClientRect()
       });
     }
