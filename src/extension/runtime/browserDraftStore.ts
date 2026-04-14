@@ -14,13 +14,21 @@ export const addBrowserDraftItem = (
 ): BrowserEditDraftState => {
   const pageKey = getPageDraftKey(page.url);
   const previous = state[pageKey];
+  const existingItems = previous?.items ?? [];
+
+  // Upsert: if an item with the same itemId exists, update it in place
+  const existingIndex = existingItems.findIndex((i) => i.itemId === item.itemId);
+  const items =
+    existingIndex >= 0
+      ? existingItems.map((i) => (i.itemId === item.itemId ? item : i))
+      : [...existingItems, item];
 
   return {
     ...state,
     [pageKey]: {
       pageKey,
       page,
-      items: [...(previous?.items ?? []), item],
+      items,
       updatedAt
     }
   };

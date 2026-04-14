@@ -1,12 +1,11 @@
-import { DEFAULT_SETTINGS, SETTINGS_STORAGE_KEY, ACTIVE_PAGES_STORAGE_KEY, type ActivePagesState } from "../runtime/messages";
+import { DEFAULT_SETTINGS, SETTINGS_STORAGE_KEY, ACTIVE_TABS_STORAGE_KEY, type ActiveTabsState } from "../runtime/messages";
 import {
   addBrowserDraftItem,
   BROWSER_DRAFTS_STORAGE_KEY,
   createBrowserDraftState
 } from "../runtime/browserDraftStore";
-import type { BrowserEditDraftState, BrowserRuntimeMessage, BrowserSiteAccessResult } from "../runtime/types";
+import type { BrowserEditDraftState, BrowserRuntimeMessage, BrowserSetCaptureMessage, BrowserSiteAccessResult } from "../runtime/types";
 import { getOptionalHostPattern, isDefaultAllowedPage } from "../runtime/siteAccess";
-import { getPageDraftKey } from "../runtime/pageKey";
 
 chrome.runtime.onInstalled.addListener(() => {
   chrome.storage.local.get(SETTINGS_STORAGE_KEY, (result) => {
@@ -16,7 +15,11 @@ chrome.runtime.onInstalled.addListener(() => {
       });
     }
   });
+  // Clear stale active-tabs on install/update
+  chrome.storage.local.set({ [ACTIVE_TABS_STORAGE_KEY]: {} });
 });
+
+/* ── Storage helpers ──────────────────── */
 
 const getDrafts = async () =>
   new Promise<BrowserEditDraftState>((resolve) => {
@@ -31,27 +34,27 @@ const getDrafts = async () =>
 const setDrafts = async (drafts: BrowserEditDraftState) =>
   new Promise<void>((resolve) => {
     chrome.storage.local.set(
-      {
-        [BROWSER_DRAFTS_STORAGE_KEY]: drafts
-      },
+      { [BROWSER_DRAFTS_STORAGE_KEY]: drafts },
       () => resolve()
     );
   });
 
-const getActivePages = async () =>
-  new Promise<ActivePagesState>((resolve) => {
-    chrome.storage.local.get(ACTIVE_PAGES_STORAGE_KEY, (result) => {
-      resolve((result[ACTIVE_PAGES_STORAGE_KEY] as ActivePagesState | undefined) ?? {});
+const getActiveTabs = async () =>
+  new Promise<ActiveTabsState>((resolve) => {
+    chrome.storage.local.get(ACTIVE_TABS_STORAGE_KEY, (result) => {
+      resolve((result[ACTIVE_TABS_STORAGE_KEY] as ActiveTabsState | undefined) ?? {});
     });
   });
 
-const setActivePages = async (pages: ActivePagesState) =>
+const setActiveTabs = async (tabs: ActiveTabsState) =>
   new Promise<void>((resolve) => {
     chrome.storage.local.set(
-      { [ACTIVE_PAGES_STORAGE_KEY]: pages },
+      { [ACTIVE_TABS_STORAGE_KEY]: tabs },
       () => resolve()
     );
   });
+
+/* ── Site access ─────────────────────── */
 
 const getSiteAccess = async (url: string): Promise<BrowserSiteAccessResult> => {
   const defaultAllowed = isDefaultAllowedPage(url);
@@ -71,6 +74,8 @@ const getSiteAccess = async (url: string): Promise<BrowserSiteAccessResult> => {
   };
 };
 
+/* ── Content script injection ─────────── */
+
 const injectTab = async (tabId: number) => {
   await chrome.scripting.executeScript({
     target: { tabId },
@@ -78,54 +83,126 @@ const injectTab = async (tabId: number) => {
   });
 };
 
-const injectTabIfActivePage = async (tab: chrome.tabs.Tab) => {
-  if (typeof tab.id !== "number" || !tab.url) {
-    return;
+const sendCaptureState = (tabId: number, enabled: boolean) => {
+  const msg: BrowserSetCaptureMessage = { type: "vibe-web-helper:set-capture", enabled };
+  chrome.tabs.sendMessage(tabId, msg).catch(() => {});
+};
+
+/* ── Tab activation / deactivation ────── */
+
+const activateTab = async (tabId: number) => {
+  const tabs = await getActiveTabs();
+  tabs[String(tabId)] = true;
+  await setActiveTabs(tabs);
+
+  try {
+    await injectTab(tabId);
+  } catch {
+    // Content script may already be injected
   }
+  sendCaptureState(tabId, true);
+};
+
+const deactivateTab = async (tabId: number) => {
+  const tabs = await getActiveTabs();
+  delete tabs[String(tabId)];
+  await setActiveTabs(tabs);
+
+  sendCaptureState(tabId, false);
+};
+
+const deactivateAllTabsInWindow = async (windowId: number) => {
+  const tabs = await getActiveTabs();
+  const windowTabs = await chrome.tabs.query({ windowId });
+  let changed = false;
+  for (const tab of windowTabs) {
+    if (typeof tab.id === "number" && tabs[String(tab.id)]) {
+      delete tabs[String(tab.id)];
+      sendCaptureState(tab.id, false);
+      changed = true;
+    }
+  }
+  if (changed) await setActiveTabs(tabs);
+};
+
+/* ── Re-inject on page navigation ─────── */
+
+const injectTabIfActive = async (tab: chrome.tabs.Tab) => {
+  if (typeof tab.id !== "number" || !tab.url) return;
 
   const access = await getSiteAccess(tab.url);
-  if (!access.defaultAllowed && !access.hasOptionalAccess) {
-    return;
-  }
+  if (!access.defaultAllowed && !access.hasOptionalAccess) return;
 
-  const pageKey = getPageDraftKey(tab.url);
-  const activePages = await getActivePages();
-  if (!activePages[pageKey]) {
+  const tabs = await getActiveTabs();
+  if (!tabs[String(tab.id)]) return;
+
+  // Check panel is still open for this window
+  if (typeof tab.windowId === "number" && !panelWindowIds.has(tab.windowId)) {
+    // Panel closed — clean up stale entry
+    delete tabs[String(tab.id)];
+    await setActiveTabs(tabs);
     return;
   }
 
   try {
     await injectTab(tab.id);
+    sendCaptureState(tab.id, true);
   } catch {
-    // Content script may already be injected or page unsupported.
+    // Page unsupported
   }
 };
+
+/* ── Side panel open/close tracking ──── */
+
+const panelWindowIds = new Set<number>();
 
 const openSidePanelForSender = async (sender: chrome.runtime.MessageSender) => {
-  if (typeof sender.tab?.windowId !== "number") {
-    return;
-  }
-
-  await chrome.sidePanel.open({
-    windowId: sender.tab.windowId
-  });
+  if (typeof sender.tab?.windowId !== "number") return;
+  await chrome.sidePanel.open({ windowId: sender.tab.windowId });
 };
 
-chrome.action.onClicked.addListener((tab) => {
-  if (typeof tab.windowId !== "number") {
-    return;
-  }
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name !== "vibe-web-helper:panel") return;
 
-  void chrome.sidePanel.open({
-    windowId: tab.windowId
+  port.onMessage.addListener((msg: { windowId?: number }) => {
+    if (typeof msg.windowId !== "number") return;
+    const wId = msg.windowId;
+    panelWindowIds.add(wId);
+
+    port.onDisconnect.addListener(() => {
+      panelWindowIds.delete(wId);
+      void deactivateAllTabsInWindow(wId);
+    });
   });
 });
+
+/* ── Extension icon click ─────────────── */
+
+chrome.action.onClicked.addListener((tab) => {
+  if (typeof tab.windowId !== "number") return;
+  void chrome.sidePanel.open({ windowId: tab.windowId });
+});
+
+/* ── Tab navigation / close cleanup ───── */
 
 chrome.tabs.onUpdated.addListener((_tabId, info, tab) => {
   if (info.status === "complete") {
-    void injectTabIfActivePage(tab);
+    void injectTabIfActive(tab);
   }
 });
+
+chrome.tabs.onRemoved.addListener((tabId) => {
+  // Clean up stale entry when tab is closed
+  void (async () => {
+    const tabs = await getActiveTabs();
+    if (tabs[String(tabId)]) {
+      delete tabs[String(tabId)];
+      await setActiveTabs(tabs);
+    }
+  })();
+});
+
+/* ── Message handling ────────────────── */
 
 chrome.runtime.onMessage.addListener((message: BrowserRuntimeMessage, sender, sendResponse) => {
   if (message.type === "vibe-web-helper:get-site-access") {
@@ -135,37 +212,26 @@ chrome.runtime.onMessage.addListener((message: BrowserRuntimeMessage, sender, se
     return true;
   }
 
-  if (message.type === "vibe-web-helper:activate-page") {
+  if (message.type === "vibe-web-helper:activate-tab") {
     void (async () => {
-      const activePages = await getActivePages();
-      activePages[message.pageKey] = true;
-      await setActivePages(activePages);
-
-      // Inject the content script into the tab
-      try {
-        await injectTab(message.tabId);
-        sendResponse({ ok: true });
-      } catch (error) {
-        sendResponse({ ok: false, error: error instanceof Error ? error.message : String(error) });
-      }
-    })();
-    return true;
-  }
-
-  if (message.type === "vibe-web-helper:deactivate-page") {
-    void (async () => {
-      const activePages = await getActivePages();
-      delete activePages[message.pageKey];
-      await setActivePages(activePages);
+      await activateTab(message.tabId);
       sendResponse({ ok: true });
     })();
     return true;
   }
 
-  if (message.type === "vibe-web-helper:get-page-active") {
+  if (message.type === "vibe-web-helper:deactivate-tab") {
     void (async () => {
-      const activePages = await getActivePages();
-      sendResponse({ active: Boolean(activePages[message.pageKey]) });
+      await deactivateTab(message.tabId);
+      sendResponse({ ok: true });
+    })();
+    return true;
+  }
+
+  if (message.type === "vibe-web-helper:is-tab-active") {
+    void (async () => {
+      const tabs = await getActiveTabs();
+      sendResponse({ active: Boolean(tabs[String(message.tabId)]) });
     })();
     return true;
   }
@@ -174,7 +240,6 @@ chrome.runtime.onMessage.addListener((message: BrowserRuntimeMessage, sender, se
     void (async () => {
       try {
         await injectTab(message.tabId);
-
         sendResponse({
           ok: true,
           defaultAllowed: isDefaultAllowedPage(message.url),

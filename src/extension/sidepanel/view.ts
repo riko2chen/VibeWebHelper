@@ -35,12 +35,10 @@ const gearSvg = `<svg width="16" height="16" viewBox="0 0 15 15" fill="none"><pa
 const renderTopbar = (locale: Locale, settings: ExtensionSettings, url?: string) => `
   <div class="topbar">
     <div class="topbar__status">
-      <span class="topbar__dot"></span>
       <span class="topbar__page">${esc(url ? new URL(url).pathname + new URL(url).search : "")}</span>
     </div>
     <div class="topbar__actions">
       <select class="lang-select" id="langSelect" title="${t(locale, "settings.language")}">${langOptions(locale, settings.language)}</select>
-      <button class="icon-btn icon-btn--stop" id="activateToggle" type="button">${t(locale, "panel.deactivate")}</button>
     </div>
   </div>
 `;
@@ -96,6 +94,14 @@ const renderToolbar = (locale: Locale, hasItems: boolean) =>
 `
     : "";
 
+const renderWorkspaceToggle = (locale: Locale) => `
+  <div class="workspace-toggle-wrap">
+    <button class="workspace-toggle workspace-toggle--on" id="activateToggle" type="button">
+      ${t(locale, "panel.deactivate")}
+    </button>
+  </div>
+`;
+
 export const renderWorkspaceMarkup = (
   draft: BrowserEditDraft | null,
   locale: Locale,
@@ -107,6 +113,7 @@ export const renderWorkspaceMarkup = (
       ${renderTopbar(locale, settings, draft?.page.url)}
       ${hasItems ? renderItemList(draft!, locale) : renderEmptyList(locale)}
       ${renderToolbar(locale, hasItems)}
+      ${renderWorkspaceToggle(locale)}
       <p id="status" class="status-bar" aria-live="polite"></p>
     </div>
   `;

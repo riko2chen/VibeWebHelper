@@ -39,12 +39,14 @@ describe("renderInactiveMarkup", () => {
 });
 
 describe("renderWorkspaceMarkup", () => {
-  it("renders topbar, items, toolbar, and language selector", () => {
+  it("renders topbar, items, toolbar, language selector, and centered footer toggle", () => {
     const html = renderWorkspaceMarkup(draft, "en", settings);
 
     expect(html).toContain('class="topbar"');
-    expect(html).toContain('class="topbar__dot"');
+    expect(html).not.toContain('class="capture-pill capture-pill--on"');
     expect(html).toContain('id="activateToggle"');
+    expect(html).toContain('class="workspace-toggle workspace-toggle--on"');
+    expect(html).toContain("Pause");
     expect(html).toContain('id="copyAll"');
     expect(html).toContain('id="clearPage"');
     expect(html).toContain('id="langSelect"');

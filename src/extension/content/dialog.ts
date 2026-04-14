@@ -1,6 +1,7 @@
 type DialogState = {
   title: string;
   summary: string;
+  target: HTMLElement;
   anchorRect: DOMRect | { x: number; y: number; width: number; height: number };
 };
 
@@ -18,10 +19,12 @@ type DialogController = {
 type DialogOptions = {
   onSubmit: (result: DialogSubmit) => void | Promise<void>;
   onCancel: () => void;
+  onDragModeRequest?: (target: HTMLElement) => void;
   copy?: {
     placeholder: string;
     cancel: string;
     save: string;
+    dragMode: string;
     empty: string;
   };
 };
@@ -50,13 +53,15 @@ export const getDialogPosition = (
 
 const s = (el: HTMLElement, styles: Partial<CSSStyleDeclaration>) => Object.assign(el.style, styles);
 
-export const createDialog = ({ onSubmit, onCancel, copy }: DialogOptions): DialogController => {
+export const createDialog = ({ onSubmit, onCancel, onDragModeRequest, copy }: DialogOptions): DialogController => {
   const l = {
     placeholder: copy?.placeholder ?? "What should change?",
     cancel: copy?.cancel ?? "Cancel",
     save: copy?.save ?? "Save",
+    dragMode: copy?.dragMode ?? "Drag mode",
     empty: copy?.empty ?? "Describe the change first."
   };
+  let currentTarget: HTMLElement | null = null;
 
   const root = document.createElement("section");
   root.setAttribute("data-vibe-web-helper", "dialog");
@@ -142,7 +147,16 @@ export const createDialog = ({ onSubmit, onCancel, copy }: DialogOptions): Dialo
 
   const cancel = mkBtn(l.cancel, false);
   const submit = mkBtn(l.save, true);
-  btnRow.append(cancel, submit);
+  const dragMode = mkBtn(l.dragMode, false);
+  dragMode.style.flex = "0 0 auto";
+  dragMode.style.paddingInline = "12px";
+  dragMode.addEventListener("click", () => {
+    if (currentTarget && onDragModeRequest) {
+      closeDialog();
+      onDragModeRequest(currentTarget);
+    }
+  });
+  btnRow.append(dragMode, cancel, submit);
   root.append(title, textarea, btnRow, status);
   document.body.append(root);
 
@@ -171,6 +185,7 @@ export const createDialog = ({ onSubmit, onCancel, copy }: DialogOptions): Dialo
   return {
     element: root,
     open: (state) => {
+      currentTarget = state.target;
       title.textContent = state.title;
       status.textContent = "";
       root.style.display = "block";

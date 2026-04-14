@@ -9,9 +9,9 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
 };
 
 export const SETTINGS_STORAGE_KEY = "vibe-web-helper:settings";
-export const ACTIVE_PAGES_STORAGE_KEY = "vibe-web-helper:active-pages";
+export const ACTIVE_TABS_STORAGE_KEY = "vibe-web-helper:active-tabs";
 
-export type ActivePagesState = Record<string, boolean>;
+export type ActiveTabsState = Record<string, boolean>; // key is tabId as string
 
 export const mergeSettings = (settings?: Partial<ExtensionSettings>): ExtensionSettings => ({
   ...DEFAULT_SETTINGS,

@@ -9,6 +9,7 @@ describe("dialog submit", () => {
 
   it("closes after submit even when async submit is slow", async () => {
     vi.useFakeTimers();
+    const target = document.createElement("div");
     const dialog = createDialog({
       onSubmit: () =>
         new Promise<void>((resolve) => {
@@ -20,6 +21,7 @@ describe("dialog submit", () => {
     dialog.open({
       title: "Capture edit request",
       summary: "button · Save",
+      target,
       anchorRect: { x: 20, y: 20, width: 80, height: 32 }
     });
 
@@ -40,5 +42,33 @@ describe("dialog submit", () => {
     expect(dialog.element.style.display).toBe("none");
 
     vi.useRealTimers();
+  });
+
+  it("shows drag mode and forwards the current target", () => {
+    const onDragModeRequest = vi.fn();
+    const dialog = createDialog({
+      onSubmit: vi.fn(),
+      onCancel: vi.fn(),
+      onDragModeRequest
+    });
+    const target = document.createElement("div");
+
+    dialog.open({
+      title: "Capture edit request",
+      summary: "card · Hero",
+      target,
+      anchorRect: { x: 20, y: 20, width: 80, height: 32 }
+    });
+
+    const dragButton = Array.from(dialog.element.querySelectorAll("button")).find(
+      (candidate) => candidate.textContent === "Drag mode"
+    );
+    if (!dragButton) {
+      throw new Error("missing drag mode button");
+    }
+
+    dragButton.click();
+
+    expect(onDragModeRequest).toHaveBeenCalledWith(target);
   });
 });

@@ -32,20 +32,29 @@ export type BrowserGetSiteAccessMessage = {
   url: string;
 };
 
-export type BrowserActivatePageMessage = {
-  type: "vibe-web-helper:activate-page";
-  pageKey: string;
+export type BrowserActivateTabMessage = {
+  type: "vibe-web-helper:activate-tab";
   tabId: number;
 };
 
-export type BrowserDeactivatePageMessage = {
-  type: "vibe-web-helper:deactivate-page";
-  pageKey: string;
+export type BrowserDeactivateTabMessage = {
+  type: "vibe-web-helper:deactivate-tab";
+  tabId: number;
 };
 
-export type BrowserGetPageActiveMessage = {
-  type: "vibe-web-helper:get-page-active";
-  pageKey: string;
+export type BrowserIsTabActiveMessage = {
+  type: "vibe-web-helper:is-tab-active";
+  tabId: number;
+};
+
+export type BrowserSetCaptureMessage = {
+  type: "vibe-web-helper:set-capture";
+  enabled: boolean;
+};
+
+export type BrowserPanelStateMessage = {
+  type: "vibe-web-helper:panel-state";
+  open: boolean;
 };
 
 export type BrowserSiteAccessResult = {
@@ -60,6 +69,8 @@ export type BrowserRuntimeMessage =
   | BrowserDraftsChangedMessage
   | BrowserRequestSiteAccessMessage
   | BrowserGetSiteAccessMessage
-  | BrowserActivatePageMessage
-  | BrowserDeactivatePageMessage
-  | BrowserGetPageActiveMessage;
+  | BrowserActivateTabMessage
+  | BrowserDeactivateTabMessage
+  | BrowserIsTabActiveMessage
+  | BrowserSetCaptureMessage
+  | BrowserPanelStateMessage;

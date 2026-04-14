@@ -6,8 +6,8 @@ import {
 } from "../runtime/browserDraftStore";
 import { buildBrowserEditPrompt, formatDraftAsJson, formatDraftAsMarkdown, getDraftExportBaseName } from "../export/formatters";
 import { downloadTextFile } from "../export/download";
-import { getBrowserLanguage, getEffectiveLocale } from "../runtime/i18n";
-import { mergeSettings, SETTINGS_STORAGE_KEY, ACTIVE_PAGES_STORAGE_KEY, type ExtensionSettings } from "../runtime/messages";
+import { getBrowserLanguage, getEffectiveLocale, t } from "../runtime/i18n";
+import { mergeSettings, SETTINGS_STORAGE_KEY, ACTIVE_TABS_STORAGE_KEY, type ExtensionSettings } from "../runtime/messages";
 import { renderAccessMarkup, renderInactiveMarkup, renderWorkspaceMarkup } from "./view";
 import type {
   BrowserEditDraft,
@@ -20,6 +20,15 @@ import { getOptionalHostPattern, isDefaultAllowedPage } from "../runtime/siteAcc
 
 const app = document.getElementById("app");
 if (!app) throw new Error("Missing #app");
+
+/* ── Register panel port so background can track open/close ── */
+
+const panelPort = chrome.runtime.connect({ name: "vibe-web-helper:panel" });
+void chrome.windows.getCurrent().then((win) => {
+  if (typeof win.id === "number") {
+    panelPort.postMessage({ windowId: win.id });
+  }
+});
 
 /* ── Storage helpers ──────────────────── */
 
@@ -52,22 +61,22 @@ const setDrafts = async (d: BrowserEditDraftState) =>
     chrome.storage.local.set({ [BROWSER_DRAFTS_STORAGE_KEY]: d }, () => resolve());
   });
 
-const isPageActive = async (pageKey: string) => {
+const isTabActive = async (tabId: number) => {
   const r = (await chrome.runtime.sendMessage({
-    type: "vibe-web-helper:get-page-active", pageKey
+    type: "vibe-web-helper:is-tab-active", tabId
   } satisfies BrowserRuntimeMessage)) as { active: boolean };
   return r.active;
 };
 
-const activatePage = async (pageKey: string, tabId: number) => {
+const activateTab = async (tabId: number) => {
   await chrome.runtime.sendMessage({
-    type: "vibe-web-helper:activate-page", pageKey, tabId
+    type: "vibe-web-helper:activate-tab", tabId
   } satisfies BrowserRuntimeMessage);
 };
 
-const deactivatePage = async (pageKey: string) => {
+const deactivateTab = async (tabId: number) => {
   await chrome.runtime.sendMessage({
-    type: "vibe-web-helper:deactivate-page", pageKey
+    type: "vibe-web-helper:deactivate-tab", tabId
   } satisfies BrowserRuntimeMessage);
 };
 
@@ -115,14 +124,14 @@ const wireLangSelect = (settings: ExtensionSettings) => {
 
 /* ── Render: inactive ─────────────────── */
 
-const showInactive = async (url?: string, pageKey?: string, tabId?: number) => {
+const showInactive = async (url?: string, tabId?: number) => {
   const settings = await getSettings();
   const locale = getEffectiveLocale(settings.language, getBrowserLanguage());
   app.innerHTML = renderInactiveMarkup(locale, settings, url);
 
-  if (pageKey && tabId !== undefined) {
+  if (tabId !== undefined) {
     app.querySelector("#activateToggle")?.addEventListener("click", async () => {
-      await activatePage(pageKey, tabId);
+      await activateTab(tabId);
       await render();
     });
   }
@@ -164,9 +173,20 @@ const showWorkspace = async (
   const locale = getEffectiveLocale(settings.language, getBrowserLanguage());
   app.innerHTML = renderWorkspaceMarkup(draft, locale, settings);
 
-  app.querySelector("#activateToggle")?.addEventListener("click", async () => {
-    await deactivatePage(pageKey);
-    await render();
+  const toggleBtn = app.querySelector<HTMLButtonElement>("#activateToggle");
+  toggleBtn?.addEventListener("click", async () => {
+    const isOn = toggleBtn.classList.contains("workspace-toggle--on");
+    if (isOn) {
+      await deactivateTab(tabId);
+      toggleBtn.classList.remove("workspace-toggle--on");
+      toggleBtn.classList.add("workspace-toggle--off");
+      toggleBtn.textContent = t(locale, "panel.activate");
+    } else {
+      await activateTab(tabId);
+      toggleBtn.classList.remove("workspace-toggle--off");
+      toggleBtn.classList.add("workspace-toggle--on");
+      toggleBtn.textContent = t(locale, "panel.deactivate");
+    }
   });
 
   wireLangSelect(settings);
@@ -222,7 +242,7 @@ const showWorkspace = async (
 const render = async () => {
   const tab = await getActiveTab();
 
-  if (!tab?.url) {
+  if (!tab?.url || typeof tab.id !== "number") {
     await showInactive();
     return;
   }
@@ -235,23 +255,23 @@ const render = async () => {
     }
   }
 
-  const pageKey = getPageDraftKey(tab.url);
-  const active = await isPageActive(pageKey);
+  const active = await isTabActive(tab.id);
 
   if (!active) {
-    await showInactive(tab.url, pageKey, tab.id);
+    await showInactive(tab.url, tab.id);
     return;
   }
 
+  const pageKey = getPageDraftKey(tab.url);
   const drafts = await getDrafts();
   const draft = drafts[pageKey] ?? null;
-  await showWorkspace(draft, drafts, pageKey, tab.id!);
+  await showWorkspace(draft, drafts, pageKey, tab.id);
 };
 
 /* ── Listeners ────────────────────────── */
 
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && (changes[BROWSER_DRAFTS_STORAGE_KEY] || changes[SETTINGS_STORAGE_KEY] || changes[ACTIVE_PAGES_STORAGE_KEY])) {
+  if (area === "local" && (changes[BROWSER_DRAFTS_STORAGE_KEY] || changes[SETTINGS_STORAGE_KEY] || changes[ACTIVE_TABS_STORAGE_KEY])) {
     void render();
   }
 });

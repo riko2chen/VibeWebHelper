@@ -32,8 +32,8 @@ describe("export formatters", () => {
   it("formats a page draft as markdown", () => {
     const markdown = formatDraftAsMarkdown(draft);
 
-    expect(markdown).toContain("# Browser UI Edit Request");
-    expect(markdown).toContain("URL: https://example.com/settings/profile?tab=privacy");
+    expect(markdown).toContain("# Changes to make on this page");
+    expect(markdown).toContain("Page link: https://example.com/settings/profile?tab=privacy");
     expect(markdown).toContain("Make this button feel like the clear primary action.");
   });
 

@@ -191,15 +191,6 @@ body {
   min-width: 0;
 }
 
-.topbar__dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--green);
-  box-shadow: 0 0 6px var(--green-glow);
-  flex-shrink: 0;
-}
-
 .topbar__page {
   font-size: 12px;
   font-weight: 500;
@@ -525,6 +516,53 @@ body {
 .toolbar__danger:hover {
   background: var(--red-subtle);
   color: var(--red);
+}
+
+/* ── Workspace toggle ───────────────────── */
+
+.workspace-toggle-wrap {
+  display: flex;
+  justify-content: center;
+  padding: 14px 12px 10px;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+}
+
+.workspace-toggle {
+  min-width: 180px;
+  border: none;
+  border-radius: 980px;
+  padding: 11px 24px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 180ms var(--ease);
+}
+
+.workspace-toggle--on {
+  background: var(--red-subtle);
+  color: var(--red);
+}
+
+.workspace-toggle--on:hover {
+  background: rgba(196, 90, 74, 0.14);
+}
+
+.workspace-toggle--off {
+  background: var(--accent);
+  color: #fff;
+  box-shadow: 0 4px 14px rgba(196, 122, 74, 0.3);
+}
+
+.workspace-toggle--off:hover {
+  background: var(--accent-hover);
+  box-shadow: 0 6px 20px rgba(196, 122, 74, 0.35);
+  transform: translateY(-1px);
+}
+
+.workspace-toggle:active {
+  transform: translateY(0) scale(0.98);
 }
 
 /* ── Status bar ─────────────────────────── */

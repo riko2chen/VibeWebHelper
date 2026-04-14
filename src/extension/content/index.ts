@@ -1,10 +1,12 @@
 import { createDialog } from "./dialog";
 import { createInspector } from "./inspector";
 import { createOverlay } from "./overlay";
+import { createStyleEditor, isTextElement } from "./styleEditor";
+import { createDragMode, type DragRecord } from "./dragMode";
 import { SETTINGS_STORAGE_KEY, mergeSettings, type ExtensionSettings } from "../runtime/messages";
 import { buildBrowserEditPrompt } from "../export/formatters";
 import { getBrowserLanguage, getEffectiveLocale, t } from "../runtime/i18n";
-import type { BrowserCaptureMessage, BrowserEditDraft } from "../runtime/types";
+import type { BrowserCaptureMessage, BrowserEditDraft, BrowserSetCaptureMessage } from "../runtime/types";
 import { getPageDraftKey } from "../runtime/pageKey";
 import { getSelectorCandidates } from "../../shared/selectors";
 import type { EditItem, PageContext } from "../../shared/types";
@@ -131,44 +133,83 @@ const initialize = async () => {
   const overlay = createOverlay();
   let selectedElement: Element | null = null;
 
+  // Track drag records by elementKey so repeated drags update the same side-panel item
+  const dragItemIds = new Map<string, string>();
+
   const getLocale = () => getEffectiveLocale(settings.language, getBrowserLanguage());
+
+  /* ── Shared capture helper ── */
+
+  const captureAndNotify = async (element: Element, instruction: string) => {
+    const locale = getLocale();
+    const page = getPageContext();
+    const pageKey = getPageDraftKey(page.url);
+    const item = createEditItem(element, instruction);
+    const singleDraft: BrowserEditDraft = {
+      pageKey,
+      page,
+      items: [item],
+      updatedAt: item.capturedAt
+    };
+    const copiedPrompt = buildBrowserEditPrompt(singleDraft, { locale });
+
+    let copied = false;
+    try {
+      await navigator.clipboard.writeText(copiedPrompt);
+      copied = true;
+    } catch {
+      copied = false;
+    }
+
+    await notifyCapture(page, item, copiedPrompt);
+    renderToast(
+      root,
+      copied ? t(locale, "content.toastCopied") : t(locale, "content.toastCaptured")
+    );
+    return item;
+  };
+
+  /* ── Drag mode ── */
+
+  const dragMode = createDragMode({
+    ignoreRoot: root,
+    onDragEnd: async (record: DragRecord, target: HTMLElement) => {
+      const instruction = `Move element: (${record.from.x}, ${record.from.y}) → (${record.to.x}, ${record.to.y})`;
+      const existingItemId = dragItemIds.get(record.elementKey);
+
+      if (existingItemId) {
+        const page = getPageContext();
+        const item = createEditItem(target, instruction);
+        item.itemId = existingItemId;
+
+        const message: BrowserCaptureMessage = {
+          type: "vibe-web-helper:capture-item",
+          page,
+          item,
+          copiedPrompt: instruction
+        };
+        await chrome.runtime.sendMessage(message);
+        renderToast(root, t(getLocale(), "content.toastCaptured"));
+      } else {
+        const item = await captureAndNotify(target, instruction);
+        dragItemIds.set(record.elementKey, item.itemId);
+      }
+    }
+  });
+
+  /* ── Original dialog (for non-text elements) ── */
 
   const dialog = createDialog({
     copy: {
       placeholder: t(getLocale(), "dialog.placeholder"),
       cancel: t(getLocale(), "dialog.cancel"),
       save: t(getLocale(), "dialog.save"),
+      dragMode: t(getLocale(), "editor.dragMode"),
       empty: t(getLocale(), "dialog.empty")
     },
     onSubmit: async ({ instruction }) => {
-      const locale = getLocale();
       if (!selectedElement) return;
-
-      const page = getPageContext();
-      const pageKey = getPageDraftKey(page.url);
-      const item = createEditItem(selectedElement, instruction);
-      const singleDraft: BrowserEditDraft = {
-        pageKey,
-        page,
-        items: [item],
-        updatedAt: item.capturedAt
-      };
-      const copiedPrompt = buildBrowserEditPrompt(singleDraft, { locale });
-
-      let copied = false;
-      try {
-        await navigator.clipboard.writeText(copiedPrompt);
-        copied = true;
-      } catch {
-        copied = false;
-      }
-
-      await notifyCapture(page, item, copiedPrompt);
-      renderToast(
-        root,
-        copied ? t(locale, "content.toastCopied") : t(locale, "content.toastCaptured")
-      );
-
+      await captureAndNotify(selectedElement, instruction);
       dialog.close();
       selectedElement = null;
       overlay.clear();
@@ -176,39 +217,107 @@ const initialize = async () => {
     onCancel: () => {
       selectedElement = null;
       overlay.clear();
+    },
+    onDragModeRequest: (target) => {
+      dialog.close();
+      overlay.clear();
+      dragMode.activate(target);
+      renderToast(root, t(getLocale(), "content.toastDragMode"));
     }
   });
 
-  root.append(dialog.element);
+  /* ── Style editor (for text/button elements — includes textarea) ── */
+
+  const styleEditor = createStyleEditor({
+    onSave: async ({ instruction }) => {
+      if (!selectedElement) return;
+      await captureAndNotify(selectedElement, instruction);
+      selectedElement = null;
+      overlay.clear();
+    },
+    onCancel: () => {
+      selectedElement = null;
+      overlay.clear();
+    },
+    onDragModeRequest: (target) => {
+      styleEditor.close();
+      overlay.clear();
+      dragMode.activate(target);
+      renderToast(root, t(getLocale(), "content.toastDragMode"));
+    },
+    copy: {
+      save: t(getLocale(), "dialog.save"),
+      cancel: t(getLocale(), "dialog.cancel"),
+      dragMode: t(getLocale(), "editor.dragMode"),
+      width: t(getLocale(), "editor.width"),
+      height: t(getLocale(), "editor.height"),
+      fontSize: t(getLocale(), "editor.fontSize"),
+      fontWeight: t(getLocale(), "editor.fontWeight"),
+      fontColor: t(getLocale(), "editor.fontColor"),
+      placeholder: t(getLocale(), "dialog.placeholder"),
+      empty: t(getLocale(), "dialog.empty")
+    }
+  });
+
+  root.append(dialog.element, styleEditor.element);
 
   chrome.storage?.onChanged.addListener((changes, areaName) => {
     if (areaName !== "local" || !changes[SETTINGS_STORAGE_KEY]) return;
     settings = mergeSettings(changes[SETTINGS_STORAGE_KEY].newValue as Partial<ExtensionSettings>);
     const locale = getLocale();
     const textarea = dialog.element.querySelector("textarea");
-    const buttons = dialog.element.querySelectorAll("button");
     if (textarea) textarea.placeholder = t(locale, "dialog.placeholder");
-    if (buttons[0]) buttons[0].textContent = t(locale, "dialog.cancel");
-    if (buttons[1]) buttons[1].textContent = t(locale, "dialog.save");
+    const buttons = Array.from(dialog.element.querySelectorAll("button"));
+    if (buttons[0]) buttons[0].textContent = t(locale, "editor.dragMode");
+    if (buttons[1]) buttons[1].textContent = t(locale, "dialog.cancel");
+    if (buttons[2]) buttons[2].textContent = t(locale, "dialog.save");
   });
 
-  createInspector({
+  /* ── Inspector: starts DISABLED, background sends enable/disable ── */
+
+  const inspector = createInspector({
     ignoreRoot: root,
     onHover: (element) => {
       if (!element) {
         overlay.clear();
         return;
       }
+      if (dragMode.isActive()) return;
       overlay.highlight(element);
     },
     onCapture: (element) => {
+      if (dragMode.isActive()) {
+        dragMode.deactivate();
+      }
+
       selectedElement = element;
       overlay.highlight(element);
-      dialog.open({
-        title: `${element.tagName.toLowerCase()} · ${(trimText(element.textContent ?? "") || "empty").slice(0, 50)}`,
-        summary: "",
-        anchorRect: element.getBoundingClientRect()
-      });
+      const titleText = `${element.tagName.toLowerCase()} · ${(trimText(element.textContent ?? "") || "empty").slice(0, 50)}`;
+      const anchorRect = element.getBoundingClientRect();
+
+      if (isTextElement(element)) {
+        styleEditor.open({ target: element as HTMLElement, title: titleText, anchorRect });
+      } else {
+        dialog.open({ title: titleText, summary: "", target: element as HTMLElement, anchorRect });
+      }
+    }
+  });
+
+  // Start disabled — background will send enable when tab is activated
+  inspector.setEnabled(false);
+
+  // Listen for enable/disable from background
+  chrome.runtime.onMessage.addListener((msg: BrowserSetCaptureMessage) => {
+    if (msg.type === "vibe-web-helper:set-capture") {
+      inspector.setEnabled(msg.enabled);
+      if (!msg.enabled) {
+        // Close any open popups when disabled
+        dialog.close();
+        styleEditor.close();
+        dragMode.deactivate();
+        overlay.clear();
+        selectedElement = null;
+      }
     }
   });
 };
