@@ -25,11 +25,9 @@ type StyleSnapshot = {
 type StyleEditorOptions = {
   onSave: (result: { instruction: string }) => void | Promise<void>;
   onCancel: () => void;
-  onDragModeRequest: (target: HTMLElement) => void;
   copy?: {
     save: string;
     cancel: string;
-    dragMode: string;
     width: string;
     height: string;
     fontSize: string;
@@ -170,13 +168,11 @@ const buildSelect = (
 export const createStyleEditor = ({
   onSave,
   onCancel,
-  onDragModeRequest,
   copy
 }: StyleEditorOptions): StyleEditorController => {
   const l = {
     save: copy?.save ?? "Save",
     cancel: copy?.cancel ?? "Cancel",
-    dragMode: copy?.dragMode ?? "Drag mode",
     width: copy?.width ?? "W",
     height: copy?.height ?? "H",
     fontSize: copy?.fontSize ?? "Size",
@@ -213,46 +209,6 @@ export const createStyleEditor = ({
     transform: "translateY(4px)",
     transition: "opacity 150ms cubic-bezier(0.2,0,0,1), transform 150ms cubic-bezier(0.2,0,0,1)"
   });
-
-  /* ── Drag mode bar (top) ── */
-
-  const dragBar = document.createElement("div");
-  s(dragBar, { padding: "8px 12px", borderBottom: "1px solid rgba(255,255,255,0.06)" });
-
-  const dragBtn = document.createElement("button");
-  dragBtn.type = "button";
-  dragBtn.textContent = l.dragMode;
-  s(dragBtn, {
-    width: "100%",
-    border: "1px dashed rgba(255,255,255,0.15)",
-    borderRadius: "6px",
-    padding: "6px 10px",
-    background: "transparent",
-    color: "rgba(255,255,255,0.5)",
-    fontSize: "12px",
-    fontWeight: "500",
-    fontFamily: "inherit",
-    cursor: "pointer",
-    transition: "all 150ms ease",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: "5px"
-  });
-  dragBtn.addEventListener("mouseenter", () => {
-    dragBtn.style.background = "rgba(255,255,255,0.06)";
-    dragBtn.style.color = "rgba(255,255,255,0.8)";
-    dragBtn.style.borderColor = "rgba(255,255,255,0.25)";
-  });
-  dragBtn.addEventListener("mouseleave", () => {
-    dragBtn.style.background = "transparent";
-    dragBtn.style.color = "rgba(255,255,255,0.5)";
-    dragBtn.style.borderColor = "rgba(255,255,255,0.15)";
-  });
-  dragBtn.addEventListener("click", () => {
-    if (currentTarget) onDragModeRequest(currentTarget);
-  });
-  dragBar.append(dragBtn);
 
   /* ── Body ── */
 
@@ -440,7 +396,7 @@ export const createStyleEditor = ({
     btnRow,
     status
   );
-  root.append(dragBar, body);
+  root.append(body);
 
   /* ── Change tracking ── */
 

@@ -2,7 +2,6 @@ import { createDialog } from "./dialog";
 import { createInspector } from "./inspector";
 import { createOverlay } from "./overlay";
 import { createStyleEditor, isTextElement } from "./styleEditor";
-import { createDragMode, type DragRecord } from "./dragMode";
 import { SETTINGS_STORAGE_KEY, mergeSettings, type ExtensionSettings } from "../runtime/messages";
 import { buildBrowserEditPrompt } from "../export/formatters";
 import { getBrowserLanguage, getEffectiveLocale, t } from "../runtime/i18n";
@@ -133,9 +132,6 @@ const initialize = async () => {
   const overlay = createOverlay();
   let selectedElement: Element | null = null;
 
-  // Track drag records by elementKey so repeated drags update the same side-panel item
-  const dragItemIds = new Map<string, string>();
-
   const getLocale = () => getEffectiveLocale(settings.language, getBrowserLanguage());
 
   /* ── Shared capture helper ── */
@@ -169,34 +165,6 @@ const initialize = async () => {
     return item;
   };
 
-  /* ── Drag mode ── */
-
-  const dragMode = createDragMode({
-    ignoreRoot: root,
-    onDragEnd: async (record: DragRecord, target: HTMLElement) => {
-      const instruction = `Move element: (${record.from.x}, ${record.from.y}) → (${record.to.x}, ${record.to.y})`;
-      const existingItemId = dragItemIds.get(record.elementKey);
-
-      if (existingItemId) {
-        const page = getPageContext();
-        const item = createEditItem(target, instruction);
-        item.itemId = existingItemId;
-
-        const message: BrowserCaptureMessage = {
-          type: "vibe-web-helper:capture-item",
-          page,
-          item,
-          copiedPrompt: instruction
-        };
-        await chrome.runtime.sendMessage(message);
-        renderToast(root, t(getLocale(), "content.toastCaptured"));
-      } else {
-        const item = await captureAndNotify(target, instruction);
-        dragItemIds.set(record.elementKey, item.itemId);
-      }
-    }
-  });
-
   /* ── Original dialog (for non-text elements) ── */
 
   const dialog = createDialog({
@@ -204,7 +172,6 @@ const initialize = async () => {
       placeholder: t(getLocale(), "dialog.placeholder"),
       cancel: t(getLocale(), "dialog.cancel"),
       save: t(getLocale(), "dialog.save"),
-      dragMode: t(getLocale(), "editor.dragMode"),
       empty: t(getLocale(), "dialog.empty")
     },
     onSubmit: async ({ instruction }) => {
@@ -217,12 +184,6 @@ const initialize = async () => {
     onCancel: () => {
       selectedElement = null;
       overlay.clear();
-    },
-    onDragModeRequest: (target) => {
-      dialog.close();
-      overlay.clear();
-      dragMode.activate(target);
-      renderToast(root, t(getLocale(), "content.toastDragMode"));
     }
   });
 
@@ -239,16 +200,9 @@ const initialize = async () => {
       selectedElement = null;
       overlay.clear();
     },
-    onDragModeRequest: (target) => {
-      styleEditor.close();
-      overlay.clear();
-      dragMode.activate(target);
-      renderToast(root, t(getLocale(), "content.toastDragMode"));
-    },
     copy: {
       save: t(getLocale(), "dialog.save"),
       cancel: t(getLocale(), "dialog.cancel"),
-      dragMode: t(getLocale(), "editor.dragMode"),
       width: t(getLocale(), "editor.width"),
       height: t(getLocale(), "editor.height"),
       fontSize: t(getLocale(), "editor.fontSize"),
@@ -268,9 +222,8 @@ const initialize = async () => {
     const textarea = dialog.element.querySelector("textarea");
     if (textarea) textarea.placeholder = t(locale, "dialog.placeholder");
     const buttons = Array.from(dialog.element.querySelectorAll("button"));
-    if (buttons[0]) buttons[0].textContent = t(locale, "editor.dragMode");
-    if (buttons[1]) buttons[1].textContent = t(locale, "dialog.cancel");
-    if (buttons[2]) buttons[2].textContent = t(locale, "dialog.save");
+    if (buttons[0]) buttons[0].textContent = t(locale, "dialog.cancel");
+    if (buttons[1]) buttons[1].textContent = t(locale, "dialog.save");
   });
 
   /* ── Inspector: starts DISABLED, background sends enable/disable ── */
@@ -282,14 +235,9 @@ const initialize = async () => {
         overlay.clear();
         return;
       }
-      if (dragMode.isActive()) return;
       overlay.highlight(element);
     },
     onCapture: (element) => {
-      if (dragMode.isActive()) {
-        dragMode.deactivate();
-      }
-
       selectedElement = element;
       overlay.highlight(element);
       const titleText = `${element.tagName.toLowerCase()} · ${(trimText(element.textContent ?? "") || "empty").slice(0, 50)}`;
@@ -298,7 +246,7 @@ const initialize = async () => {
       if (isTextElement(element)) {
         styleEditor.open({ target: element as HTMLElement, title: titleText, anchorRect });
       } else {
-        dialog.open({ title: titleText, summary: "", target: element as HTMLElement, anchorRect });
+        dialog.open({ title: titleText, summary: "", anchorRect });
       }
     }
   });
@@ -314,7 +262,6 @@ const initialize = async () => {
         // Close any open popups when disabled
         dialog.close();
         styleEditor.close();
-        dragMode.deactivate();
         overlay.clear();
         selectedElement = null;
       }
