@@ -5,11 +5,28 @@ import type { ExtensionSettings } from "../runtime/messages";
 export const esc = (value: string) =>
   value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
+const getPageLabel = (url?: string) => {
+  if (!url) {
+    return "";
+  }
+
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+};
+
 const langOptions = (locale: Locale, current: string) =>
   [
     { value: "system", label: t(locale, "settings.language.system") },
     { value: "zh-CN", label: t(locale, "settings.language.zh-CN") },
-    { value: "en", label: t(locale, "settings.language.en") }
+    { value: "zh-TW", label: t(locale, "settings.language.zh-TW") },
+    { value: "en", label: t(locale, "settings.language.en") },
+    { value: "ja", label: t(locale, "settings.language.ja") },
+    { value: "ko", label: t(locale, "settings.language.ko") },
+    { value: "th", label: t(locale, "settings.language.th") },
+    { value: "it", label: t(locale, "settings.language.it") }
   ]
     .map((o) => `<option value="${o.value}"${o.value === current ? " selected" : ""}>${o.label}</option>`)
     .join("");
@@ -18,12 +35,19 @@ const langOptions = (locale: Locale, current: string) =>
 
 export const renderInactiveMarkup = (locale: Locale, settings: ExtensionSettings, url?: string) => `
   <div class="inactive">
-    <div class="inactive__icon"></div>
-    <p class="inactive__label">${t(locale, "panel.inactive")}</p>
-    ${url ? `<p class="inactive__url">${esc(url)}</p>` : ""}
-    <button class="cta" id="activateToggle" type="button">${t(locale, "panel.activate")}</button>
-    <div class="inactive__footer">
-      <select class="lang-select" id="langSelect">${langOptions(locale, settings.language)}</select>
+    <div class="topbar">
+      <div class="topbar__status">
+        <span class="topbar__page">${esc(getPageLabel(url))}</span>
+      </div>
+      <div class="topbar__actions">
+        <select class="lang-select" id="langSelect" title="${t(locale, "settings.language")}">${langOptions(locale, settings.language)}</select>
+      </div>
+    </div>
+    <div class="inactive__body">
+      <div class="inactive__icon"></div>
+      <p class="inactive__label">${t(locale, "panel.inactive")}</p>
+      ${url ? `<p class="inactive__url">${esc(url)}</p>` : ""}
+      <button class="cta" id="activateToggle" type="button">${t(locale, "panel.activate")}</button>
     </div>
   </div>
 `;
@@ -35,7 +59,7 @@ const gearSvg = `<svg width="16" height="16" viewBox="0 0 15 15" fill="none"><pa
 const renderTopbar = (locale: Locale, settings: ExtensionSettings, url?: string) => `
   <div class="topbar">
     <div class="topbar__status">
-      <span class="topbar__page">${esc(url ? new URL(url).pathname + new URL(url).search : "")}</span>
+      <span class="topbar__page">${esc(getPageLabel(url))}</span>
     </div>
     <div class="topbar__actions">
       <select class="lang-select" id="langSelect" title="${t(locale, "settings.language")}">${langOptions(locale, settings.language)}</select>

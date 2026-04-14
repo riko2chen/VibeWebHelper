@@ -40,7 +40,12 @@ const render = async () => {
           <select id="language">
             ${renderOption("system", t(locale, "settings.language.system"), settings.language === "system")}
             ${renderOption("zh-CN", t(locale, "settings.language.zh-CN"), settings.language === "zh-CN")}
+            ${renderOption("zh-TW", t(locale, "settings.language.zh-TW"), settings.language === "zh-TW")}
             ${renderOption("en", t(locale, "settings.language.en"), settings.language === "en")}
+            ${renderOption("ja", t(locale, "settings.language.ja"), settings.language === "ja")}
+            ${renderOption("ko", t(locale, "settings.language.ko"), settings.language === "ko")}
+            ${renderOption("th", t(locale, "settings.language.th"), settings.language === "th")}
+            ${renderOption("it", t(locale, "settings.language.it"), settings.language === "it")}
           </select>
         </label>
       </section>

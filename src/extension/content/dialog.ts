@@ -13,6 +13,7 @@ type DialogController = {
   open: (state: DialogState) => void;
   close: () => void;
   setStatus: (message: string) => void;
+  setCopy: (copy: DialogOptions["copy"]) => void;
 };
 
 type DialogOptions = {
@@ -188,6 +189,15 @@ export const createDialog = ({ onSubmit, onCancel, copy }: DialogOptions): Dialo
       textarea.focus();
     },
     close: closeDialog,
-    setStatus: (m) => { status.textContent = m; }
+    setStatus: (m) => { status.textContent = m; },
+    setCopy: (nextCopy) => {
+      l.placeholder = nextCopy?.placeholder ?? l.placeholder;
+      l.cancel = nextCopy?.cancel ?? l.cancel;
+      l.save = nextCopy?.save ?? l.save;
+      l.empty = nextCopy?.empty ?? l.empty;
+      textarea.placeholder = l.placeholder;
+      cancel.textContent = l.cancel;
+      submit.textContent = l.save;
+    }
   };
 };

@@ -219,11 +219,23 @@ const initialize = async () => {
     if (areaName !== "local" || !changes[SETTINGS_STORAGE_KEY]) return;
     settings = mergeSettings(changes[SETTINGS_STORAGE_KEY].newValue as Partial<ExtensionSettings>);
     const locale = getLocale();
-    const textarea = dialog.element.querySelector("textarea");
-    if (textarea) textarea.placeholder = t(locale, "dialog.placeholder");
-    const buttons = Array.from(dialog.element.querySelectorAll("button"));
-    if (buttons[0]) buttons[0].textContent = t(locale, "dialog.cancel");
-    if (buttons[1]) buttons[1].textContent = t(locale, "dialog.save");
+    dialog.setCopy({
+      placeholder: t(locale, "dialog.placeholder"),
+      cancel: t(locale, "dialog.cancel"),
+      save: t(locale, "dialog.save"),
+      empty: t(locale, "dialog.empty")
+    });
+    styleEditor.setCopy({
+      save: t(locale, "dialog.save"),
+      cancel: t(locale, "dialog.cancel"),
+      width: t(locale, "editor.width"),
+      height: t(locale, "editor.height"),
+      fontSize: t(locale, "editor.fontSize"),
+      fontWeight: t(locale, "editor.fontWeight"),
+      fontColor: t(locale, "editor.fontColor"),
+      placeholder: t(locale, "dialog.placeholder"),
+      empty: t(locale, "dialog.empty")
+    });
   });
 
   /* ── Inspector: starts DISABLED, background sends enable/disable ── */

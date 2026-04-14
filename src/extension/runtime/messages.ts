@@ -1,4 +1,12 @@
-export type LanguagePreference = "system" | "zh-CN" | "en";
+export type LanguagePreference =
+  | "system"
+  | "zh-CN"
+  | "zh-TW"
+  | "en"
+  | "ja"
+  | "ko"
+  | "th"
+  | "it";
 
 export type ExtensionSettings = {
   language: LanguagePreference;

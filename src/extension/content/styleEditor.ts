@@ -6,6 +6,7 @@ export type StyleEditorController = {
   element: HTMLElement;
   open: (state: StyleEditorState) => void;
   close: () => void;
+  setCopy: (copy: StyleEditorOptions["copy"]) => void;
 };
 
 export type StyleEditorState = {
@@ -505,7 +506,26 @@ export const createStyleEditor = ({
       });
       textarea.focus();
     },
-    close: closeEditor
+    close: closeEditor,
+    setCopy: (nextCopy) => {
+      l.save = nextCopy?.save ?? l.save;
+      l.cancel = nextCopy?.cancel ?? l.cancel;
+      l.width = nextCopy?.width ?? l.width;
+      l.height = nextCopy?.height ?? l.height;
+      l.fontSize = nextCopy?.fontSize ?? l.fontSize;
+      l.fontWeight = nextCopy?.fontWeight ?? l.fontWeight;
+      l.fontColor = nextCopy?.fontColor ?? l.fontColor;
+      l.placeholder = nextCopy?.placeholder ?? l.placeholder;
+      l.empty = nextCopy?.empty ?? l.empty;
+      cancelBtn.textContent = l.cancel;
+      saveBtn.textContent = l.save;
+      widthSelect.row.querySelector("span")!.textContent = l.width;
+      heightSelect.row.querySelector("span")!.textContent = l.height;
+      fontSizeSelect.row.querySelector("span")!.textContent = l.fontSize;
+      fontWeightSelect.row.querySelector("span")!.textContent = l.fontWeight;
+      colorLabel.textContent = l.fontColor;
+      textarea.placeholder = l.placeholder;
+    }
   };
 };
 

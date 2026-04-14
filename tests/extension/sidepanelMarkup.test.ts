@@ -28,13 +28,24 @@ const draft: BrowserEditDraft = {
 };
 
 describe("renderInactiveMarkup", () => {
-  it("renders CTA and inline language selector", () => {
+  it("renders CTA and seven-language selector in the top bar", () => {
     const html = renderInactiveMarkup("en", settings, "http://localhost:3000/page");
 
     expect(html).toContain('class="inactive"');
+    expect(html).toContain('class="topbar"');
+    expect(html).toContain('<span class="topbar__page">localhost:3000</span>');
     expect(html).toContain('id="activateToggle"');
     expect(html).toContain("Start selecting on page");
     expect(html).toContain('id="langSelect"');
+    expect(html).not.toContain('class="inactive__footer"');
+    expect(html).toContain('option value="system"');
+    expect(html).toContain('option value="zh-CN"');
+    expect(html).toContain('option value="zh-TW"');
+    expect(html).toContain('option value="en"');
+    expect(html).toContain('option value="ja"');
+    expect(html).toContain('option value="ko"');
+    expect(html).toContain('option value="th"');
+    expect(html).toContain('option value="it"');
   });
 });
 
@@ -43,6 +54,7 @@ describe("renderWorkspaceMarkup", () => {
     const html = renderWorkspaceMarkup(draft, "en", settings);
 
     expect(html).toContain('class="topbar"');
+    expect(html).toContain('<span class="topbar__page">example.com</span>');
     expect(html).not.toContain('class="capture-pill capture-pill--on"');
     expect(html).toContain('id="activateToggle"');
     expect(html).toContain('class="workspace-toggle workspace-toggle--on"');

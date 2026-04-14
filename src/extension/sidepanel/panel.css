@@ -59,13 +59,18 @@ body {
   flex: 1;
   display: flex;
   flex-direction: column;
+  min-height: 100vh;
+}
+
+.inactive__body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 16px;
   padding: 48px 28px;
   text-align: center;
-  min-height: 100vh;
-  position: relative;
 }
 
 .inactive__icon {
@@ -130,14 +135,6 @@ body {
   box-shadow: 0 2px 8px rgba(196, 122, 74, 0.25);
 }
 
-.inactive__footer {
-  position: absolute;
-  bottom: 20px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
 .lang-select {
   appearance: none;
   background: transparent;
@@ -146,8 +143,14 @@ body {
   font: inherit;
   font-size: 11px;
   cursor: pointer;
-  padding: 2px 0;
+  width: 112px;
+  max-width: 112px;
+  padding: 2px 14px 2px 0;
   transition: color 150ms;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
 }
 
 .lang-select:hover {
