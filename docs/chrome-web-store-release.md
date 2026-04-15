@@ -68,3 +68,28 @@ Suggested store copy:
 - Verify one captured item is copied immediately.
 - Verify the side panel can copy the full page prompt.
 - Verify the side panel can export Markdown and JSON for the current page draft.
+
+## GitHub Release ZIP
+
+The repository is configured to create a GitHub Release and upload a Chrome-loadable ZIP when a tag like `v0.1.0` is pushed.
+
+Release flow:
+
+- Update `package.json` version first.
+- Commit the version change to `main`.
+- Create and push a matching tag, for example:
+  - `git tag v0.1.0`
+  - `git push origin v0.1.0`
+
+The GitHub Actions workflow will then:
+
+- run `npm ci`
+- run `npm test`
+- run `npm run build:extension`
+- zip `dist/extension`
+- create a GitHub Release
+- upload `vibe-web-helper-v0.1.0.zip`
+
+Guardrail:
+
+- The workflow fails if the tag version does not match `package.json`.
